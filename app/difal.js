@@ -39,6 +39,9 @@ const fcfg=()=>window.Parametros?.cfg?.()||db.gerencial?.fiscal||{};
 const duf=()=>fcfg().difal_uf||{};
 const salvarFiscal=n=>{db.gerencial={...(db.gerencial||{}),fiscal:{...(db.gerencial?.fiscal||{}),...n}};save()};
 const pode=()=>(window.Acesso?window.Acesso.permite(['owner','member','financeiro'],['financeiro:w']):['owner','member','financeiro'].includes(window.Cloud?.role||'owner'));
+// O Portal GNRE recebe no máximo 50 guias por lote (no arquivo pelo site e no webservice): a tela manda de 50 em 50.
+const GNRE_MAX_LOTE=50,GNRE_MAX_XML=250; // o XML: até 250 guias por chamada, devolvidas em arquivos de 50
+const emBlocos=(xs,n)=>{const o=[];for(let i=0;i<xs.length;i+=n)o.push(xs.slice(i,i+n));return o};
 async function gnre(action,body={}){const r=await Cloud.client.functions.invoke('gnre',{body:{workspace_id:Cloud.ws,action,...body}});if(r.error){let msg=r.error.message;try{msg=(await r.error.context.json()).error||msg}catch{}throw Error(msg)}return r.data}
 // Depois do envio: consulta o portal em intervalos crescentes (10 s até 5 min) enquanto os lotes enviados estiverem
 // "em processamento". Lote que o portal devolve com "erro no processamento, envie novamente" (404, sem nenhuma guia
@@ -199,8 +202,17 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-df-f
   if(d.dfIgnorar!=null){if(b.dataset.conf!=='1'){b.disabled=false;b.dataset.conf='1';b.textContent=`Confirmar: ${st.sel.size} já paga(s) fora do Jarvis`;b.classList.add('danger');return}
    const {error}=await Cloud.client.from('difal_notas').update({situacao:'ignorada',updated_at:new Date().toISOString()}).eq('workspace_id',Cloud.ws).in('chave',[...st.sel]).eq('situacao','pendente');if(error)throw error;audit('DIFAL: notas marcadas como pagas fora do Jarvis',`${st.sel.size} nota(s)`);st.sel.clear();recarregar();return}
   if(d.dfEnviar!=null){if(b.dataset.conf!=='1'){b.disabled=false;b.dataset.conf='1';b.textContent=`Confirmar envio (${st.diag?.ambiente==='producao'?'PRODUÇÃO':'homologação'})`;b.classList.add('danger');return}
-   if(st.pag==='fixa'&&!(st.pagData>=hoje()))throw Error('Escolha a data de pagamento (a partir de hoje).');const r=await gnre('enviar',{ids:[...st.gsel],pagamento:opcPag()});st.gsel.clear();const rc=r.recibos||[r.recibo];toast(`${r.guias} guia(s) enviada(s) em ${rc.length} lote(s)${r.falha?` · ${r.pendentes} ficaram para reenviar (${r.falha})`:''}. O Jarvis acompanha o portal e avisa quando saírem.`);acompanhar(rc,(r.lotes||[]).flatMap(l=>l.ids||[]),opcPag());recarregar();return}
-  if(d.dfXml!=null){if(st.pag==='fixa'&&!(st.pagData>=hoje()))throw Error('Escolha a data de pagamento (a partir de hoje).');const r=await gnre('xml',{ids:[...st.gsel],pagamento:opcPag()});download(`gnre-lote-${hoje()}.xml`,r.xml,'application/xml');toast(`XML com ${r.guias} guia(s). Envie em www.gnre.pe.gov.br › Lote de GNRE.`);b.disabled=false;return}
+   if(st.pag==='fixa'&&!(st.pagData>=hoje()))throw Error('Escolha a data de pagamento (a partir de hoje).');
+   // De 50 em 50 (o limite do Portal GNRE por lote): cada bloco é uma chamada; se um bloco falhar, os seguintes ficam para depois.
+   const blocos=emBlocos([...st.gsel],GNRE_MAX_LOTE),rs=[];let erro=null;
+   for(const [i,ids] of blocos.entries()){if(blocos.length>1)toast(`Enviando as guias ${i*GNRE_MAX_LOTE+1} a ${i*GNRE_MAX_LOTE+ids.length} de ${st.gsel.size}…`);try{rs.push(await gnre('enviar',{ids,pagamento:opcPag()}))}catch(e){erro=e;break}}
+   if(!rs.length)throw erro;
+   st.gsel.clear();const rc=rs.flatMap(r=>r.recibos||[r.recibo]),env=rs.reduce((s,r)=>s+(r.guias||0),0),pend=rs.reduce((s,r)=>s+(r.pendentes||0),0),falha=rs.map(r=>r.falha).find(Boolean)||(erro?erro.message:null),naoFoi=blocos.slice(rs.length).reduce((s,x)=>s+x.length,0);
+   toast(`${env} guia(s) enviada(s) em ${rc.length} lote(s)${pend||naoFoi?` · ${pend+naoFoi} ficaram para reenviar (${falha})`:''}. O Jarvis acompanha o portal e avisa quando saírem.`);acompanhar(rc,rs.flatMap(r=>(r.lotes||[]).flatMap(l=>l.ids||[])),opcPag());recarregar();return}
+  if(d.dfXml!=null){if(st.pag==='fixa'&&!(st.pagData>=hoje()))throw Error('Escolha a data de pagamento (a partir de hoje).');const rs=[];for(const ids of emBlocos([...st.gsel],GNRE_MAX_XML))rs.push(await gnre('xml',{ids,arquivos:true,pagamento:opcPag()}));
+   // O Portal GNRE recebe até 50 guias por lote: um arquivo para cada 50 guias, para enviar um de cada vez.
+   const arqs=rs.flatMap(r=>r.arquivos||[{xml:r.xml,guias:r.guias}]),r={guias:rs.reduce((s,x)=>s+(x.guias||0),0)};arqs.forEach((a,i)=>setTimeout(()=>download(`gnre-lote-${hoje()}${arqs.length>1?`-parte-${i+1}-de-${arqs.length}`:''}.xml`,a.xml,'application/xml'),i*400));
+   toast(arqs.length>1?`${r.guias} guias em ${arqs.length} arquivos XML (até ${GNRE_MAX_LOTE} guias cada, o limite do portal). Envie cada arquivo em www.gnre.pe.gov.br › Processar lote, um de cada vez, no mesmo dia.`:`XML com ${r.guias} guia(s). Envie em www.gnre.pe.gov.br › Processar lote, no mesmo dia.`);b.disabled=false;return}
   if(d.dfConsultar!=null){const r=await gnre('consultar');const em=r.resultado.filter(x=>x.status==='emitida'&&!x.teste).length,tst=r.resultado.filter(x=>x.status==='emitida'&&x.teste).length,rj=r.resultado.filter(x=>x.status==='rejeitada').length;toast(em||tst||rj?[em?`${em} emitida(s) e lançada(s) no contas a pagar`:'',tst?`${tst} guia(s) de TESTE emitida(s) (não pagar; as notas voltaram para a fila)`:'',rj?`${rj} rejeitada(s): veja o motivo na lista`:''].filter(Boolean).join(' · ')+'.':'O portal ainda está processando.');if(em)await window.Cloud?.reload?.();recarregar();return}
   if(d.dfPdf!=null){const {data,error}=await Cloud.client.from('gnre_guias').select('pdf_base64').eq('workspace_id',Cloud.ws).eq('recibo',d.dfPdf).not('pdf_base64','is',null).limit(1);if(error)throw error;let p=data?.[0]?.pdf_base64;
    // Sem PDF gravado: pede de novo ao portal (o servidor guarda para a próxima vez).
