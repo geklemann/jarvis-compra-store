@@ -72,7 +72,7 @@ function seletores(mes=true){return `<div class="row wrap ptsel"><select data-pt
 function espelhoView(){const c=C(st.colab);if(!c)return '<div class="empty">Cadastre uma pessoa em Equipe.</div>';const L=linhasMes(c,st.mes),r=resumo(c,st.mes),ev=evolucao(c,st.mes),ac=ev.length?ev[ev.length-1].ac:(c.saldo_inicial||0),anx=st.anexos.filter(a=>a.colaborador_id===c.id&&a.competencia===st.mes).length;let acum=ac-r.saldo;
  const SIT={ok:['Conferido','ok'],conferir:['A conferir','warn'],incompleto:['Incompleto','bad'],sem:['Sem registro','bad'],classif:['Classificado','info'],livre:['',''],hoje:['Hoje','info'],futuro:['',''],antes:['','']};
  return `${seletores()}<div class="grid kpis4 ptk">${k('Créditos no mês',sin(r.cr),'horas a mais e ajustes','green')}${k('Débitos no mês',sin(r.db),'faltas, dias sem registro e ajustes','red')}${k('Saldo do mês',sin(r.saldo),`${mesLabel(st.mes)}`,cor(r.saldo))}${k('Banco acumulado',sin(ac),`saldo inicial ${sin(c.saldo_inicial||0)} + meses`,cor(ac))}</div>
- <div class="row wrap" style="margin:-6px 0 14px;gap:8px"><span class="badge ${r.pend?'warn':'ok'}">${r.pend} dia(s) a conferir</span><button class="small" data-pt="conferirmes">Conferir dias completos</button><button class="small quiet" data-pt-aba="arquivos">${anx} arquivo(s) do mês</button><span style="flex:1"></span><button class="small" data-pt="csv">${icon('download')} CSV do mês</button><button class="small" data-pt="pdf">${icon('download')} PDF</button></div>
+ <div class="row wrap" style="margin:-6px 0 14px;gap:8px"><span class="badge ${r.pend?'warn':'ok'}">${r.pend} dia(s) a conferir</span><button class="small" data-pt="conferirmes">Conferir dias completos</button><button class="small" data-pt="importar">${icon('upload')} Importar cartões</button><button class="small quiet" data-pt-aba="arquivos">${anx} arquivo(s) do mês</button><span style="flex:1"></span><button class="small" data-pt="csv">${icon('download')} CSV do mês</button><button class="small" data-pt="pdf">${icon('download')} PDF</button></div>
  <div class="tablebox" style="overflow-x:auto"><table class="pttab"><thead><tr><th>Dia</th><th>Marcações</th><th class="num">Trabalhadas</th><th class="num">Previstas</th><th class="num">Diferença</th><th class="num">Acumulado</th><th>Situação</th></tr></thead><tbody>
  ${L.map(l=>{if(l.delta!=null)acum+=l.delta;const s=SIT[l.sit]||['',''],m=(l.r?.marcacoes||[]).filter(Boolean),tipo=l.r&&l.r.tipo!=='trabalho'?`<span class="badge info">${TIPO[l.r.tipo]}</span>`:'';
   return `<tr class="${l.previsto?'':'ptfds'} ${l.sit==='futuro'||l.sit==='antes'?'ptoff':''}" data-pt-dia="${l.data}"><td><b>${pad(l.d)}</b> <small class="caption">${SEM[l.wd]}</small></td><td>${tipo}${m.map(x=>`<span class="ptchip">${x}</span>`).join('')}${l.r?.origem==='colaborador'?' <small class="caption" title="Registrado pelo app">app</small>':''}${l.r?.observacao?` <small class="caption">· ${esc(l.r.observacao)}</small>`:''}</td>
@@ -171,6 +171,54 @@ async function salvarDia(data,solId){const c=C(st.colab),r=st.dias.find(d=>d.col
  if(solId){await Cloud.client.from('ponto_solicitacoes').update({status:'aprovada',resposta:'Ajustado conforme o pedido.',resolvido_em:new Date().toISOString(),resolvido_por:quem()}).eq('workspace_id',Cloud.ws).eq('id',solId)}
  closeModal();toast('Dia salvo.');await carregar(true)}
 
+// ── Importar cartões de ponto em papel ──
+// Uma linha por dia: Nome;data;entrada;saída;entrada;saída (2, 4 ou 6 marcações) ou Nome;data;feriado (folga, falta,
+// atestado, férias, compensação). Separador ; ou tabulação; data dd/mm/aaaa ou aaaa-mm-dd. Antes de gravar mostra o saldo
+// que o mês vai ficar. Dia com marcação feita pelo app nunca é trocado aqui (Portaria 671/2021: corrija no próprio dia).
+const semAc=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const TIPO_IMP={feriado:'feriado',folga:'folga',falta:'falta',atestado:'atestado',ferias:'ferias',compensacao:'compensacao',desconsiderado:'desconsiderado',trabalho:'trabalho'};
+function acharColab(nome){const n=semAc(nome);if(!n)return {erro:'sem nome'};const L=st.colabs,uni=x=>x.length===1?{c:x[0]}:x.length>1?{erro:`"${nome}" serve para ${x.map(c=>curto(c.nome)).join(', ')}: use o nome completo`}:null;
+ return uni(L.filter(c=>semAc(c.nome)===n))||uni(L.filter(c=>semAc(c.nome).startsWith(n+' ')))||uni(L.filter(c=>c.ativo&&semAc(c.nome).split(' ')[0]===n.split(' ')[0]))||{erro:`ninguém chamado "${nome}" em Equipe`}}
+function lerImportacao(txt,obs){const ok=[],erros=[],pula=[],vistos=new Set();
+ String(txt||'').split(/\r?\n/).forEach((lin,i)=>{const t=lin.trim();if(!t||t.startsWith('#'))return;const cel=t.split(/\t|;/).map(x=>x.trim());if(i===0&&semAc(cel[0])==='nome')return;const err=m=>erros.push(`Linha ${i+1}: ${m}`);
+  const q=acharColab(cel[0]);if(q.erro)return err(q.erro);const c=q.c;
+  const dm=cel[1]?.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/),data=dm?`${dm[3]}-${pad(dm[2])}-${pad(dm[1])}`:/^\d{4}-\d{2}-\d{2}$/.test(cel[1]||'')?cel[1]:null;
+  const dv=data&&new Date(data+'T12:00');if(!dv||isNaN(dv)||`${dv.getFullYear()}-${pad(dv.getMonth()+1)}-${pad(dv.getDate())}`!==data)return err(`data "${cel[1]||''}" inválida (use dd/mm/aaaa)`);
+  if(vistos.has(c.id+data))return err(`${curto(c.nome)} ${data.split('-').reverse().join('/')} repetido`);vistos.add(c.id+data);
+  const resto=cel.slice(2).filter(Boolean),tp=TIPO_IMP[semAc(resto[0]).replace(/[^a-z]/g,'')];let marcacoes=[],tipo='trabalho',observacao=obs||null;
+  if(tp&&tp!=='trabalho'){tipo=tp;observacao=resto.slice(1).join(' ')||observacao}
+  else{const h=resto.map(x=>{const m=x.match(/^(\d{1,2})[:h.](\d{2})$/);return m&&+m[1]<24&&+m[2]<60?`${pad(m[1])}:${m[2]}`:null});
+   if(!h.length)return err('sem marcações nem classificação');if(h.includes(null))return err(`horário inválido em "${resto.join(' ')}"`);
+   if(h.length%2||h.length>6)return err(`${h.length} marcações: precisam ser 2, 4 ou 6 (pares de entrada e saída)`);
+   for(let k=1;k<h.length;k++)if(h[k]<=h[k-1])return err(`marcações fora de ordem (${h.join(' ')})`);marcacoes=[...h,'','','','','',''].slice(0,6)}
+  const r=st.dias.find(d=>d.colaborador_id===c.id&&d.data===data);
+  if(r&&((r.registros||[]).length||r.origem==='colaborador'))return pula.push(`${curto(c.nome)} ${data.split('-').reverse().join('/')}: já tem marcação do app (corrija no próprio dia, com o motivo)`);
+  const igual=r&&JSON.stringify(r.marcacoes||[])===JSON.stringify(marcacoes)&&(r.tipo||'trabalho')===tipo;
+  ok.push({c,data,marcacoes,tipo,observacao,novo:!r,igual})});
+ return {ok,erros,pula}}
+// Saldo do mês como ficará depois da importação (mesmo cálculo do espelho, com os dias importados no lugar).
+function previaImportacao(imp,conf){const antes=st.dias,mapa=new Map(antes.map(d=>[d.colaborador_id+d.data,d]));
+ for(const x of imp.ok)mapa.set(x.c.id+x.data,{...(mapa.get(x.c.id+x.data)||{}),colaborador_id:x.c.id,data:x.data,marcacoes:x.marcacoes,tipo:x.tipo,conferido:conf});
+ const grupos=new Map();for(const x of imp.ok){const k=x.c.id+'|'+x.data.slice(0,7);if(!grupos.has(k))grupos.set(k,{c:x.c,mes:x.data.slice(0,7),dias:0,novos:0,mudam:0});const g=grupos.get(k);g.dias++;if(x.novo)g.novos++;else if(!x.igual)g.mudam++}
+ const antesR=[...grupos.values()].map(g=>resumo(g.c,g.mes));st.dias=[...mapa.values()];
+ try{return [...grupos.values()].map((g,i)=>{const r=resumo(g.c,g.mes),L=linhasMes(g.c,g.mes);return {...g,antes:antesR[i].saldo,saldo:r.saldo,cr:r.cr,db:r.db,sem:L.filter(l=>l.sit==='sem').map(l=>pad(l.d)),banco:banco(g.c,g.mes)}})}finally{st.dias=antes}}
+function importarCartoes(){modal('Importar cartões de ponto',`<p class="caption" style="margin-top:-6px">Para os cartões em papel. Uma linha por dia: <b>Nome;data;entrada;saída;entrada;saída</b>. Feriado, folga, falta ou atestado: <b>Nome;data;feriado</b>. Também aceita colar do Excel (colunas separadas por tabulação).</p>
+ <textarea id="ptImp" rows="10" style="font-family:ui-monospace,monospace;font-size:13px" placeholder="Gabriel;09/11/2026;07:00;12:30;13:30;16:48&#10;Gabriel;20/11/2026;feriado"></textarea>
+ <div class="grid two" style="gap:10px;margin-top:10px"><div><label for="ptImpObs">Observação nos dias</label><input id="ptImpObs" value="Cartão de ponto em papel"></div><div style="align-self:end"><label class="check-l"><input type="checkbox" class="check" id="ptImpConf" checked> Marcar como conferidos (cartão assinado)</label></div></div>
+ <div id="ptImpRes" style="margin-top:10px"></div>
+ <div class="modalfoot"><button data-action="close">Cancelar</button><button data-pt="impver">Conferir</button><button class="primary" data-pt="impok" disabled>Importar</button></div>`);$('#ptImp').oninput=()=>{st.imp=null;$('[data-pt="impok"]').disabled=true}}
+function conferirImportacao(){const imp=lerImportacao($('#ptImp').value,$('#ptImpObs').value.trim()),conf=$('#ptImpConf').checked,P=previaImportacao(imp,conf),grava=imp.ok.filter(x=>!x.igual);st.imp=imp;
+ $('#ptImpRes').innerHTML=`${imp.erros.length?`<div class="notice"><b>${imp.erros.length} linha(s) com erro</b> (não entram):<br>${imp.erros.slice(0,12).map(esc).join('<br>')}${imp.erros.length>12?'<br>…':''}</div>`:''}${imp.pula.length?`<div class="notice">${imp.pula.map(esc).join('<br>')}</div>`:''}
+ ${P.length?`<div class="tablebox" style="overflow-x:auto"><table><thead><tr><th>Pessoa</th><th>Mês</th><th class="num">Dias</th><th class="num">Novos</th><th class="num">Alterados</th><th class="num">Saldo do mês hoje</th><th class="num">Saldo do mês depois</th><th class="num">Banco depois</th></tr></thead><tbody>${P.map(g=>`<tr><td><b>${esc(curto(g.c.nome))}</b>${g.sem.length?`<br><small class="red">sem registro: ${g.sem.join(', ')}</small>`:''}</td><td>${mesLabel(g.mes)}</td><td class="num">${g.dias}</td><td class="num">${g.novos}</td><td class="num">${g.mudam}</td><td class="num ${cor(g.antes)}">${sin(g.antes)}</td><td class="num ${cor(g.saldo)}"><b>${sin(g.saldo)}</b></td><td class="num ${cor(g.banco)}">${sin(g.banco)}</td></tr>`).join('')}</tbody></table></div>
+ <p class="caption">Dias úteis sem registro contam como falta (−jornada). Se a pessoa entrou depois, ajuste o "Início" em Equipe; feriados e folgas entram como linha com a classificação.</p>`:''}`;
+ const b=$('[data-pt="impok"]');b.disabled=!grava.length;b.textContent=grava.length?`Importar ${grava.length} dia(s)`:'Nada a importar'}
+async function gravarImportacao(){const imp=st.imp;if(!imp)return;const conf=$('#ptImpConf').checked,agora=new Date().toISOString(),L=imp.ok.filter(x=>!x.igual);if(!L.length)return;
+ const rows=L.map(x=>({workspace_id:Cloud.ws,colaborador_id:x.c.id,data:x.data,marcacoes:x.marcacoes,tipo:x.tipo,observacao:x.observacao,conferido:conf,origem:'gestor',updated_at:agora}));
+ const b=$('[data-pt="impok"]');b.disabled=true;b.textContent='Gravando…';
+ for(let i=0;i<rows.length;i+=200){const {error}=await Cloud.client.from('ponto_dias').upsert(rows.slice(i,i+200),{onConflict:'workspace_id,colaborador_id,data'});if(error){b.disabled=false;b.textContent='Tentar de novo';return toast(error.message)}}
+ // a auditoria de cada dia (antes → depois, quem e quando) é gravada pelo banco (gatilho ponto_dias_auditar)
+ st.imp=null;closeModal();toast(`${rows.length} dia(s) importados de ${new Set(rows.map(r=>r.colaborador_id)).size} pessoa(s).`);await carregar(true)}
+
 // ── Pessoa ──
 function editarPessoa(id){const c=id?C(id):{nome:'',cargo:'',email:'',entrada:'07:30',saida:'17:18',intervalo_min:60,dias_semana:[1,2,3,4,5],saldo_inicial:0,inicio:hojeISO(),exigir_local:false,ativo:true};
  modal(id?'Editar pessoa':'Nova pessoa',`<div class="grid two" style="gap:10px"><div><label for="pfN">Nome completo *</label><input id="pfN" value="${esc(c.nome)}"></div><div><label for="pfC">Cargo</label><input id="pfC" value="${esc(c.cargo||'')}"></div>
@@ -261,6 +309,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-pt],
    for(const l of alvo)await Cloud.client.from('ponto_dias').update({conferido:true,updated_at:new Date().toISOString()}).eq('workspace_id',Cloud.ws).eq('colaborador_id',c.id).eq('data',l.data);
    await auditar(c.id,null,`${alvo.length} dia(s) conferidos`,null,{competencia:st.mes},null);toast(`${alvo.length} dia(s) conferidos. Incompletos e sem registro continuam para revisão.`);await carregar(true);break}
   case 'csv':csv();break;
+  case 'importar':importarCartoes();break;
+  case 'impver':conferirImportacao();break;
+  case 'impok':await gravarImportacao();break;
   case 'fempresa':await salvarEmpresaPonto();break;
   case 'fafd':case 'faej':try{await gerarArquivo(d.pt==='fafd'?'afd':'aej')}catch(x){toast(x.message||String(x))}break;
   case 'fassinar':await assinarArquivoPonto();break;
