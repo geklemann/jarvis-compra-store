@@ -11,12 +11,13 @@ const PADRAO={vigencia:'2026-01',salario_minimo:1621,
  inss:[[1621.00,7.5],[2902.84,9],[4354.27,12],[8475.55,14]],
  irrf:[[2428.80,0,0],[2826.65,7.5,182.16],[3751.05,15,394.16],[4664.68,22.5,675.49],[null,27.5,908.73]],
  irrf_dependente:189.59,irrf_simplificado:607.20,redutor_isento_ate:5000,redutor_ate:7350,redutor_a:978.62,redutor_b:0.133145,
- fgts:8,inss_patronal:20,rat:2,terceiros:5.8,prolabore_inss:11,prolabore_patronal:20,vt:6,divisor:220,he50:50,he100:100};
-const st={ok:false,carregando:false,P:null,lanc:[],fech:[],aba:'mes',comp:null};
+ fgts:8,inss_patronal:20,rat:2,terceiros:5.8,prolabore_inss:11,prolabore_patronal:20,vt:6,divisor:220,he50:50,he100:100,inss_arred:'total'};
+const st={ok:false,carregando:false,P:null,lanc:[],fech:[],aba:'mes',comp:null,ano13:null,parc13:null,med13:{}};
 window.Reiniciar?.registrar(st,['aba']); // a competência fica (zerar quebrava o cálculo ao voltar para a tela) // estado de tela: volta ao original ao clicar no menu
 const pad=n=>String(n).padStart(2,'0'),r2=v=>Math.round((Number(v)||0)*100)/100,tr2=v=>Math.floor((Number(v)||0)*100+1e-6)/100,R=v=>money(r2(v));
 const compAtual=()=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return `${d.getFullYear()}-${pad(d.getMonth()+1)}`};
-const compLabel=v=>{const [y,m]=v.split('-').map(Number);return new Date(y,m-1,15).toLocaleDateString('pt-BR',{month:'long',year:'numeric'})};
+// Competências do 13º: AAAA-13a (1ª parcela) e AAAA-13 (2ª parcela ou parcela única); as do mês são AAAA-MM.
+const compLabel=v=>{const d=/^(\d{4})-13(a?)$/.exec(v);if(d)return `13º salário de ${d[1]}${d[2]?' · 1ª parcela':''}`;const [y,m]=v.split('-').map(Number);return new Date(y,m-1,15).toLocaleDateString('pt-BR',{month:'long',year:'numeric'})};
 const VINC={clt:'CLT',prolabore:'Pró-labore',estagio:'Estágio'},quem=()=>window.Cloud?.session?.user?.email||'criador';
 const P=()=>({...PADRAO,...(st.P||{})}),PT=()=>window.Ponto,colabs=()=>(PT()?.estado?.().colabs||[]);
 
@@ -26,7 +27,9 @@ async function carregar(forca){if(st.carregando||(!forca&&st.ok)||(!forca&&st.er
  catch(x){st.erro=x.message||String(x);toast('Folha: '+st.erro)}st.carregando=false;if(/^(folha|folhapainel|ponto|pessoas|ps[a-z]+)$/.test(page)&&!document.querySelector('.modalback'))render()} // todas as telas do menu Folha
 
 // ── Cálculo ──
-function inssProgressivo(base,f){let t=0,ant=0;for(const [lim,pct] of f){if(base<=ant)break;t+=(Math.min(base,lim)-ant)*pct/100;ant=lim}return tr2(t)}
+// Arredondamento (Tabelas › inss_arred): 'total' (padrão) trunca a soma das faixas; 'faixa' trunca cada faixa e soma,
+// como fazem alguns sistemas de contabilidade (R$ 515,50 em vez de R$ 515,51 sobre R$ 5.100,00). Siga a da contabilidade.
+function inssProgressivo(base,f,modo=P().inss_arred){const porFaixa=modo==='faixa';let t=0,ant=0;for(const [lim,pct] of f){if(base<=ant)break;const v=(Math.min(base,lim)-ant)*pct/100;t+=porFaixa?tr2(v):v;ant=lim}return porFaixa?r2(t):tr2(t)}
 function irrfTabela(base,f){for(const [lim,pct,ded] of f)if(lim==null||base<=lim)return r2(Math.max(0,base*pct/100-ded));return 0}
 // Feriados nacionais (lista das Obrigações). 5º dia útil: sábado conta, domingo e feriado não (CLT art. 459).
 const feriado=dt=>!!window.Obrigacoes?.feriados?.(dt.getFullYear())?.has(`${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`);
@@ -50,10 +53,16 @@ function calcular(c0,comp){const c=vigente(c0,comp),p=P(),[y,m]=comp.split('-').
  if(diasFer)av.push(`${diasFer} dia(s) de férias no mês: pagos no recibo de férias (Pessoas › Férias), fora do salário deste mês.`);
  if(!sal)av.push('Cadastre o salário no contrato.');
  add('001',{clt:'Salário base',prolabore:'Pró-labore',estagio:'Bolsa-auxílio'}[c.vinculo]||'Salário',`${dias} dias`,base,'p');
- if(c.vinculo==='clt'&&c.politica_horas==='pagar'&&PT()?.linhasMes){const L=PT().linhasMes(c,comp),vh=sal/(Number(p.divisor)||220);let he50=0,he100=0,faltas=[],atraso=0;
-  const feriados=new Set(L.filter(l=>l.r?.tipo==='feriado').map(l=>l.data));
-  for(const l of L){if(!l.conta||l.delta==null)continue;if(l.delta>0){if(l.wd===0||feriados.has(l.data))he100+=l.delta;else he50+=l.delta}
-   else if(l.delta<0){if(!l.r||l.r.tipo==='falta')faltas.push(l);else atraso+=-l.delta}}
+ let pendPonto=0;
+ if(c.vinculo==='clt'&&c.politica_horas==='pagar'&&PT()?.linhasMes){const L=PT().linhasMes(c,comp),vh=sal/(Number(p.divisor)||220);let he50=0,he100=0,faltas=[],atraso=0;const semPonto=[];
+  // Feriado nacional conta como feriado mesmo sem o dia classificado no ponto.
+  const feriados=new Set(L.filter(l=>l.r?.tipo==='feriado'||(!l.r&&feriado(new Date(y,m-1,l.d)))).map(l=>l.data));
+  // Dia útil sem nenhum registro NÃO vira falta: o cartão pode só não ter sido lançado (era o que derrubava o líquido).
+  // Falta só quando o dia está classificado como falta no ponto; o fechamento fica travado até lançar ou classificar.
+  for(const l of L){if(!l.conta||l.delta==null)continue;if(!l.r){if(l.previsto&&!feriados.has(l.data))semPonto.push(l.d);continue}
+   if(l.delta>0){if(l.wd===0||feriados.has(l.data))he100+=l.delta;else he50+=l.delta}
+   else if(l.delta<0){if(l.r.tipo==='falta')faltas.push(l);else atraso+=-l.delta}}
+  if(semPonto.length){pendPonto=semPonto.length;av.push(`${semPonto.length} dia(s) útil(eis) sem ponto lançado (dia ${semPonto.join(', ')}): não foram descontados. Lance o cartão ou classifique o dia como falta no Ponto antes de fechar.`)}
   const vHE50=he50/60*vh*(1+p.he50/100),vHE100=he100/60*vh*(1+p.he100/100);
   add('010','Horas extras 50%',`${Math.floor(he50/60)}h${pad(he50%60)}`,vHE50,'p');add('011','Horas extras 100%',`${Math.floor(he100/60)}h${pad(he100%60)}`,vHE100,'p');
   let uteis=0,dsrDias=0;for(let d=1;d<=fimDia;d++){const dt=`${comp}-${pad(d)}`,w=new Date(y,m-1,d).getDay();if(w===0||feriados.has(dt))dsrDias++;else uteis++}
@@ -75,7 +84,7 @@ function calcular(c0,comp){const c=vigente(c0,comp),p=P(),[y,m]=comp.split('-').
  const encargos=c.vinculo==='clt'?r2(baseINSS*(p.inss_patronal+p.rat+p.terceiros)/100):c.vinculo==='prolabore'?r2(baseINSS*p.prolabore_patronal/100):0;
  const prov=c.vinculo==='clt'?{ferias:r2(sal/12*4/3),decimo:r2(sal/12)}:null;
  if(c.vinculo==='prolabore')av.push(`Pró-labore: ${c0.fgts_prolabore?'com FGTS de 8% (marcado no contrato)':'sem FGTS'} e sem horas extras; INSS de 11% até o teto e 20% da empresa.`);
- return {comp,colaborador:{id:c.id,nome:c.nome,cargo:c.cargo,vinculo:c.vinculo,admissao:c.admissao,salario:sal,dependentes:c.dependentes_ir||0},itens:it,bruto,descontos,liquido:r2(bruto-descontos),bases:{inss:baseINSS,fgts:temFgts?baseINSS:0,irrf:baseIR},inss,irrf,fgts,encargos,provisao:prov,avisos:av,calculado_em:new Date().toISOString()}}
+ return {comp,colaborador:{id:c.id,nome:c.nome,cargo:c.cargo,vinculo:c.vinculo,admissao:c.admissao,salario:sal,dependentes:c.dependentes_ir||0},itens:it,bruto,descontos,liquido:r2(bruto-descontos),bases:{inss:baseINSS,fgts:temFgts?baseINSS:0,irrf:baseIR},inss,irrf,fgts,encargos,provisao:prov,avisos:av,...(pendPonto?{pendPonto}:{}),calculado_em:new Date().toISOString()}}
 const fechado=(cid,comp)=>st.fech.find(f=>f.colaborador_id===cid&&f.competencia===comp);
 function holerite(c,comp){const f=fechado(c.id,comp);return f?{...f.holerite,fechado:true,lancado:f.lancado_pagar}:calcular(c,comp)}
 function folhaDoMes(comp){return colabs().map(c=>({c,h:holerite(c,comp)})).filter(x=>x.h&&(x.c.ativo||fechado(x.c.id,comp)))}
@@ -128,6 +137,7 @@ function contrato(id){const c=colabs().find(x=>x.id===id);if(!c)return;
 function tabelasView(){const p=P(),f=v=>String(v??'').replace('.',',');
  return `<div class="notice">Valores de referência para ${compLabel(p.vigencia)}. <b>Confira com a legislação vigente</b> (portaria do INSS, tabela do IRRF e Lei 15.270/2025) antes de fechar a folha; tudo aqui é editável.</div>
  <div class="grid two"><section class="card"><h3>INSS · empregados (progressiva)</h3>${p.inss.map((x,i)=>`<div class="row" style="gap:8px"><label style="flex:1">Até R$<input data-tb="inss.${i}.0" value="${f(x[0])}"></label><label style="width:110px">Alíquota %<input data-tb="inss.${i}.1" value="${f(x[1])}"></label></div>`).join('')}
+  <label style="margin-top:6px">Arredondamento do INSS<select data-tb="inss_arred"><option value="total" ${p.inss_arred!=='faixa'?'selected':''}>No total (soma das faixas, truncada)</option><option value="faixa" ${p.inss_arred==='faixa'?'selected':''}>Por faixa (cada faixa truncada, depois somadas)</option></select></label><p class="caption" style="margin:2px 0 8px">Use o mesmo da contabilidade: a diferença é de 1 centavo em alguns salários.</p>
   <div class="row" style="gap:8px"><label style="flex:1">Salário mínimo R$<input data-tb="salario_minimo" value="${f(p.salario_minimo)}"></label><label style="flex:1">Pró-labore INSS %<input data-tb="prolabore_inss" value="${f(p.prolabore_inss)}"></label></div></section>
  <section class="card"><h3>IRRF (mensal)</h3>${p.irrf.map((x,i)=>`<div class="row" style="gap:8px"><label style="flex:1">Até R$<input data-tb="irrf.${i}.0" value="${x[0]==null?'':f(x[0])}" placeholder="acima"></label><label style="width:90px">%<input data-tb="irrf.${i}.1" value="${f(x[1])}"></label><label style="width:110px">Dedução<input data-tb="irrf.${i}.2" value="${f(x[2])}"></label></div>`).join('')}
   <div class="row" style="gap:8px"><label style="flex:1">Por dependente<input data-tb="irrf_dependente" value="${f(p.irrf_dependente)}"></label><label style="flex:1">Desconto simplificado<input data-tb="irrf_simplificado" value="${f(p.irrf_simplificado)}"></label></div>
@@ -135,11 +145,65 @@ function tabelasView(){const p=P(),f=v=>String(v??'').replace('.',',');
   <div class="row" style="gap:8px"><label style="flex:1">Redução = A −<input data-tb="redutor_a" value="${f(p.redutor_a)}"></label><label style="flex:1">B × rendimento<input data-tb="redutor_b" value="${f(p.redutor_b)}"></label></div></section>
  <section class="card"><h3>Encargos da empresa</h3><div class="grid two" style="gap:8px">${[['fgts','FGTS %'],['inss_patronal','INSS patronal %'],['rat','RAT × FAP %'],['terceiros','Terceiros (Sistema S) %'],['prolabore_patronal','INSS empresa sobre pró-labore %'],['vt','Desconto vale-transporte %'],['divisor','Divisor de horas'],['he50','Adicional hora extra dia útil %'],['he100','Adicional domingo/feriado %']].map(([c,t])=>`<label>${t}<input data-tb="${c}" value="${f(p[c])}"></label>`).join('')}</div></section>
  <section class="card"><h3>Vigência</h3><label>Competência de referência<input type="month" data-tb="vigencia" value="${p.vigencia}"></label><div class="row wrap" style="gap:8px;margin-top:12px"><button class="primary small" data-fl="salvartab">Salvar tabelas</button><button class="small quiet" data-fl="padraotab">Voltar ao padrão</button></div></section></div>`}
-function view(){if(!st.comp)st.comp=compAtual();const a=PT()?.acesso;if(a===null||a===undefined){PT()?.garantir?.();return '<div class="empty">Verificando acesso…</div>'}
+function view(){if(!st.comp)st.comp=compAtual();if(!st.ano13){const d=new Date();st.ano13=d.getMonth()===0?d.getFullYear()-1:d.getFullYear();st.parc13=d.getMonth()===11||d.getMonth()===0?'2':'1'}const a=PT()?.acesso;if(a===null||a===undefined){PT()?.garantir?.();return '<div class="empty">Verificando acesso…</div>'}
  if(!a)return '<div class="notice">Esta área é exclusiva de quem criou a empresa no Jarvis.</div>';
  if(!st.ok){if(st.erro)return `<div class="notice warnbox"><b>Não consegui carregar a folha.</b> ${esc(st.erro)}<div class="row" style="margin-top:10px"><button class="small primary" data-fl="recarregar">Tentar de novo</button></div></div>`;carregar();return `<div class="empty">Carregando a folha…${st.inicio&&Date.now()-st.inicio>15000?'<br><button class="small" data-fl="recarregar" style="margin-top:10px">Demorando: tentar de novo</button>':''}</div>`}
- const A=[['mes','Folha do mês'],['lanc','Lançamentos'],['guias','Encargos e guias'],['contratos','Contratos'],['tabelas','Tabelas']];
- return `<div class="segtabs">${A.map(([id,t])=>`<button class="${st.aba===id?'active':''}" data-fl-aba="${id}">${t}</button>`).join('')}</div>${({mes:mesView,lanc:lancView,guias:guiasView,contratos:contratosView,tabelas:tabelasView}[st.aba]||mesView)()}`}
+ const A=[['mes','Folha do mês'],['lanc','Lançamentos'],['d13','13º salário'],['guias','Encargos e guias'],['contratos','Contratos'],['tabelas','Tabelas']];
+ return `<div class="segtabs">${A.map(([id,t])=>`<button class="${st.aba===id?'active':''}" data-fl-aba="${id}">${t}</button>`).join('')}</div>${({mes:mesView,lanc:lancView,d13:d13View,guias:guiasView,contratos:contratosView,tabelas:tabelasView}[st.aba]||mesView)()}`}
+
+// ── 13º salário (Lei 4.090/1962 e Lei 4.749/1965) ──
+// 1ª parcela (adiantamento, até 30/11): metade do 13º proporcional aos avos até novembro; sem INSS e IRRF, com FGTS.
+// 2ª parcela (até 20/12): 13º integral (salário de dezembro + média mensal das variáveis) × avos/12, menos os
+// adiantamentos (1ª parcela e o adiantado nas férias), INSS próprio do 13º (tabela progressiva, separado do mês) e IRRF
+// exclusivo na fonte com o redutor de 2026 (Lei 9.250, art. 3º-A, § 3º). Sem a 1ª parcela fechada, sai como parcela única.
+// Só CLT ativo no fim do ano (quem sai no ano recebe o 13º na rescisão). Fecha em folha_fechamentos como AAAA-13a / AAAA-13.
+const ehMes=v=>/^\d{4}-(0[1-9]|1[0-2])$/.test(v),comp13=(ano,parc)=>`${ano}-13${parc==='1'?'a':''}`,iso=dt=>`${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
+const ultimoUtil=d=>{const dt=new Date(d+'T12:00');while(dt.getDay()===0||dt.getDay()===6||feriado(dt))dt.setDate(dt.getDate()-1);return iso(dt)};
+const venc13=(ano,parc)=>ultimoUtil(parc==='1'?`${ano}-11-30`:`${ano}-12-20`);
+// Avos: cada mês com 15 dias ou mais de contrato (o mesmo critério da rescisão em Pessoas).
+function avos13(ini,fim){const U=x=>{const [a,b,c]=x.split('-').map(Number);return Date.UTC(a,b-1,c)},a=U(ini),b=U(fim);let n=0;const ya=Number(ini.slice(0,4)),ma=Number(ini.slice(5,7))-1;
+ for(let k=0;;k++){const m0=Date.UTC(ya,ma+k,1);if(m0>b)break;const m1=Date.UTC(ya,ma+k+1,0),x0=Math.max(m0,a),x1=Math.min(m1,b);if(x1>=x0&&(x1-x0)/864e5+1>=15)n++}return Math.min(12,n)}
+// Média mensal das variáveis tributáveis (extras, DSR, prêmios, comissões, adicionais) nos holerites mensais fechados do ano,
+// só dos meses de CLT (um mês de pró-labore antes da mudança de vínculo não entra).
+const FIXO13=/horas normais|sal[aá]rio|bolsa|pr[oó]-labore|afastamento|f[eé]rias/i;
+function medias13(cid,ano,ate,desde){const F=st.fech.filter(f=>f.colaborador_id===cid&&ehMes(f.competencia)&&f.competencia.startsWith(ano+'-')&&f.competencia<=ate&&f.competencia>=desde);if(!F.length)return {media:0,meses:0};
+ const s=F.reduce((a,f)=>a+(f.holerite?.itens||[]).filter(i=>i.tipo==='p'&&i.trib!==false&&i.cod!=='001'&&!FIXO13.test(i.desc||'')).reduce((b,i)=>b+(Number(i.valor)||0),0),0);return {media:r2(s/F.length),meses:F.length}}
+function calc13(c0,ano,parc,medInf){const c=vigente(c0,`${ano}-12`),p=P();if(c.vinculo!=='clt'||!c.admissao||c.admissao>`${ano}-12-31`)return null;if(c0.demissao&&c0.demissao<=`${ano}-12-31`)return null;
+ const ini=c.admissao>`${ano}-01-01`?c.admissao:`${ano}-01-01`,avos=avos13(ini,`${ano}-12-31`),sal=Number(c.salario)||0;if(!avos)return null;
+ const md=medias13(c0.id,ano,parc==='1'?`${ano}-10`:`${ano}-11`,c.admissao.slice(0,7)),media=medInf!=null?r2(medInf):md.media,it=[],add=(cod,desc,ref,valor,tipo)=>{valor=r2(valor);if(valor>0)it.push({cod,desc,ref,valor,tipo,trib:false})};
+ const av=[`${avos} avo(s): meses de ${ano} com 15 dias ou mais de contrato CLT. Faltas injustificadas em mais de 15 dias do mês tiram o avo do mês: confira o ponto.`,
+  medInf!=null?`Média das variáveis informada à mão: ${R(media)}/mês.`:md.meses?`Média das variáveis: ${R(media)}/mês (${md.meses} holerite(s) fechado(s) de ${ano}).`:`Sem holerite mensal fechado em ${ano} para calcular a média das variáveis.`];
+ const colab={id:c0.id,nome:c0.nome,cargo:c0.cargo,vinculo:'clt',admissao:c.admissao,salario:sal,dependentes:c0.dependentes_ir||0},base_={comp:comp13(ano,parc),tipo:'13',parcela:parc,avos,media,colaborador:colab,provisao:null,calculado_em:new Date().toISOString()};
+ if(parc==='1'){add('300','13º salário · 1ª parcela (adiantamento)',`${avos}/12 × 50%`,(sal+media)/12*avos/2,'p');const bruto=r2(it.reduce((a,i)=>a+i.valor,0));
+  return {...base_,itens:it,bruto,descontos:0,liquido:bruto,bases:{inss:0,fgts:bruto,irrf:0},inss:0,irrf:0,fgts:tr2(bruto*p.fgts/100),encargos:0,avisos:[...av,'Sem INSS e IRRF na 1ª parcela: são descontados na 2ª, sobre o 13º inteiro.']}}
+ const v13=r2(sal/12*avos),vMed=r2(media/12*avos),total=r2(v13+vMed),f1=fechado(c0.id,comp13(ano,'1')),adi1=f1?Number(f1.liquido)||0:0;
+ const adiFer=r2((window.Pessoas?.ferias?.()||[]).filter(f=>f.colaborador_id===c0.id&&f.status!=='cancelada'&&f.adiantar_13&&String(f.gozo_ini||'').startsWith(ano)).reduce((a,f)=>a+(Number((f.calculo?.itens||[]).find(i=>/adiantamento 13/i.test(i?.[0]||''))?.[2])||0),0));
+ const inss=inssProgressivo(total,p.inss),{ir,base}=irrfCalc(total,inss,c0.dependentes_ir);
+ add('301','13º salário',`${avos}/12`,v13,'p');add('302','Média das variáveis no 13º',`${avos}/12`,vMed,'p');add('310','Adiantamento do 13º (1ª parcela)','',adi1,'d');add('311','Adiantamento do 13º nas férias','',adiFer,'d');
+ add('201','INSS sobre 13º',total?`${(inss/total*100).toFixed(2).replace('.',',')}%`:'',inss,'d');add('202','IRRF sobre 13º (exclusivo na fonte)','',ir,'d');
+ const bruto=r2(it.filter(i=>i.tipo==='p').reduce((a,i)=>a+i.valor,0)),descontos=r2(it.filter(i=>i.tipo==='d').reduce((a,i)=>a+i.valor,0));
+ if(!f1&&!adiFer)av.push('Sem 1ª parcela fechada: este é o 13º em parcela única.');
+ return {...base_,itens:it,bruto,descontos,liquido:r2(bruto-descontos),bases:{inss:total,fgts:total,irrf:base},inss,irrf:ir,fgts:r2(Math.max(0,tr2(total*p.fgts/100)-(f1?Number(f1.fgts)||0:0))),encargos:r2(total*(p.inss_patronal+p.rat+p.terceiros)/100),avisos:av}}
+function holerite13(c,ano,parc){const f=fechado(c.id,comp13(ano,parc));return f?{...f.holerite,fechado:true,lancado:f.lancado_pagar}:calc13(c,ano,parc,st.med13[`${c.id}|${parc}`])}
+function lista13(){const {ano13:ano,parc13:parc}=st;return colabs().map(c=>({c,h:holerite13(c,ano,parc)})).filter(x=>x.h&&(x.c.ativo||x.h.fechado))}
+function titulos13(){const {ano13:ano,parc13:parc}=st,cp=comp13(ano,parc),F=lista13().filter(x=>x.h.fechado),s=f=>r2(F.reduce((a,x)=>a+f(x),0)),hoje=new Date().toISOString().slice(0,10),T=[];
+ const base={origem:'folha',emissao:hoje,status:'aberto',parcela:1,parcelas:1,lancadoPor:quem(),createdBy:quem()},v=venc13(ano,parc),txt=compLabel(cp);
+ for(const {c,h} of F)if(h.liquido>0)T.push({...base,id:`FOLHA-${cp}-SAL-${c.id.slice(0,8)}`,fornecedor:c.nome,descricao:`${txt} · ${PT().curto(c.nome)}${c.pix?' · PIX '+c.pix:''}`,vencimento:v,valor:h.liquido,categoria:'Salários e encargos'});
+ const inss=s(x=>x.h.inss+x.h.encargos),fgts=s(x=>x.h.fgts),ir=s(x=>x.h.irrf);
+ // INSS do 13º: DCTFWeb anual, até 20/12. IRRF: competência do pagamento (dezembro), dia 20/01. FGTS: dia 20 do mês seguinte ao pagamento.
+ if(inss>0)T.push({...base,id:`FOLHA-${cp}-INSS`,fornecedor:'Receita Federal',descricao:`INSS do ${txt} (DCTFWeb anual)`,vencimento:dia20(`${ano}-11`),valor:inss,categoria:'Salários e encargos'});
+ if(fgts>0)T.push({...base,id:`FOLHA-${cp}-FGTS`,fornecedor:'Caixa · FGTS Digital',descricao:`FGTS do ${txt}`,vencimento:dia20(parc==='1'?`${ano}-11`:`${ano}-12`),valor:fgts,categoria:'Salários e encargos'});
+ if(ir>0)T.push({...base,id:`FOLHA-${cp}-IRRF`,fornecedor:'Receita Federal',descricao:`IRRF do ${txt} (DCTFWeb)`,vencimento:dia20(`${ano}-12`),valor:ir,categoria:'Impostos e taxas'});
+ return T}
+function d13View(){const {ano13:ano,parc13:parc}=st,cp=comp13(ano,parc),L=lista13(),S=f=>L.reduce((a,x)=>a+f(x.h),0),fechada=L.length&&L.every(x=>x.h.fechado),lanc=L.length&&L.every(x=>x.h.lancado);
+ const br=d=>new Date(d+'T12:00').toLocaleDateString('pt-BR'),adi=h=>(h.itens||[]).filter(i=>/^31[01]$/.test(i.cod)).reduce((a,i)=>a+i.valor,0);
+ const topo=`<div class="row wrap" style="gap:8px;margin-bottom:14px;align-items:center"><label class="caption" for="d13Ano">Ano</label><input id="d13Ano" type="number" min="2020" max="2100" value="${ano}" data-d13-ano style="width:96px"><div class="segtabs" style="margin:0">${[['1','1ª parcela'],['2','2ª parcela']].map(([k,t])=>`<button class="${parc===k?'active':''}" data-d13-parc="${k}">${t} · até ${br(venc13(ano,k))}</button>`).join('')}</div></div>`;
+ if(!L.length)return `${topo}<div class="empty">Ninguém com contrato CLT ativo e avos de 13º em ${ano}.</div>`;
+ return `${topo}<div class="grid kpis4">${k(parc==='1'?'1ª parcela':'13º bruto',R(S(h=>h.bruto)),`${L.length} pessoa(s)`)}${k('Descontos',R(S(h=>h.descontos)),parc==='1'?'sem INSS e IRRF':'adiantamentos, INSS e IRRF','red')}${k('Líquido a pagar',R(S(h=>h.liquido)),`até ${br(venc13(ano,parc))}`,'green')}${k('Custo da empresa',R(S(h=>h.bruto-adi(h)+h.fgts+h.encargos)),`FGTS ${R(S(h=>h.fgts))} + encargos ${R(S(h=>h.encargos))}`)}</div>
+ <div class="row wrap" style="gap:8px;margin:-6px 0 14px"><span class="badge ${fechada?'ok':'warn'}">${fechada?'Fechado':'Prévia'}</span>${fechada?`<button class="small" data-d13="reabrir">Reabrir</button>${lanc?'<span class="badge ok">Lançado no contas a pagar</span>':'<button class="small primary" data-d13="pagar">Lançar no contas a pagar</button>'}<button class="small" data-d13="email">${icon('send')} Enviar por e-mail</button>`:`<button class="small primary" data-d13="fechar">Fechar ${parc==='1'?'1ª parcela':'2ª parcela'}</button>`}<span style="flex:1"></span><button class="small" data-d13="zip">${icon('download')} Recibos (ZIP)</button></div>
+ <div class="tablebox" style="overflow-x:auto"><table><thead><tr><th>Pessoa</th><th class="num">Avos</th><th class="num">Salário</th><th class="num">Média/mês</th><th class="num">Bruto</th>${parc==='2'?'<th class="num">Adiant.</th><th class="num">INSS</th><th class="num">IRRF</th>':''}<th class="num">Líquido</th><th class="num">FGTS</th><th></th></tr></thead><tbody>
+ ${L.map(({c,h})=>`<tr><td><button class="fplink" data-d13-ver="${c.id}"><b>${esc(PT().curto(c.nome))}</b></button></td><td class="num">${h.avos}/12</td><td class="num">${R(h.colaborador.salario)}</td><td class="num">${h.fechado?R(h.media):`<input data-d13-med="${c.id}" inputmode="decimal" value="${String(h.media).replace('.',',')}" style="width:90px;text-align:right" aria-label="Média mensal das variáveis de ${esc(c.nome)}">`}</td><td class="num">${R(h.bruto)}</td>${parc==='2'?`<td class="num">${R(adi(h))}</td><td class="num">${R(h.inss)}</td><td class="num">${R(h.irrf)}</td>`:''}<td class="num"><b>${R(h.liquido)}</b></td><td class="num">${R(h.fgts)}</td><td>${h.fechado?'<span class="badge ok">fechado</span>':''}${(()=>{const f=fechado(c.id,cp);return f?.enviado_em?` <span class="badge info" title="Enviado para ${esc(f.enviado_para||'')}">e-mail ${new Date(f.enviado_em).toLocaleDateString('pt-BR')}</span>`:''})()}</td></tr>`).join('')}</tbody></table></div>
+ <p class="caption" style="margin-top:8px">Média/mês: extras, DSR, prêmios e outros variáveis dos holerites fechados de ${ano}; dá para ajustar antes de fechar. ${parc==='1'?'A 1ª parcela é 50% do 13º proporcional aos avos até novembro.':'A 2ª parcela desconta a 1ª parcela e o adiantamento feito nas férias; sem 1ª parcela, é a parcela única.'} Clique no nome para ver o recibo e baixar o PDF. Depois de fechar, o recibo vai por e-mail para cada pessoa.</p>`}
 
 // ── Painel da folha (tela inicial do menu Folha) ──
 // Quem está na folha, quanto custa, o calendário do mês, o que falta acertar e as ações do dia, com o contrato e o
@@ -153,7 +217,9 @@ function painelView(){if(!st.comp)st.comp=compAtual();const a=PT()?.acesso;if(a=
  const fechada=F.length&&F.every(x=>x.h.fechado),enviados=F.filter(x=>fechado(x.c.id,comp)?.enviado_em).length,semEmail=ativos.filter(c=>!c.email);
  const hj=new Date().toISOString().slice(0,10),br=d=>new Date(d+'T12:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'short'}),[y,m]=comp.split('-').map(Number);
  const esoc=`${m===12?y+1:y}-${pad(m===12?1:m+1)}-15`;
- const agenda=[[diaUtil5(comp),'Pagamento dos salários e pró-labore',`5º dia útil · ${R(T.l)}`],[esoc,'eSocial da folha (S-1200)','até o dia 15'],[dia20(comp),'INSS (DCTFWeb) e FGTS Digital',`${R(F.reduce((x,{h})=>x+h.inss+h.encargos,0))} + ${R(T.f)}`]].sort((p,q)=>p[0].localeCompare(q[0]));
+ const agenda=[[diaUtil5(comp),'Pagamento dos salários e pró-labore',`5º dia útil · ${R(T.l)}`],[esoc,'eSocial da folha (S-1200)','até o dia 15'],[dia20(comp),'INSS (DCTFWeb) e FGTS Digital',`${R(F.reduce((x,{h})=>x+h.inss+h.encargos,0))} + ${R(T.f)}`],
+  // 13º: a 1ª parcela vence em novembro e a 2ª em dezembro (aparecem no calendário do mês anterior ao do vencimento).
+  ...(m===10||m===11?[[venc13(y,m===10?'1':'2'),`13º salário · ${m===10?'1ª':'2ª'} parcela`,ativos.some(c=>fechado(c.id,comp13(y,m===10?'1':'2')))?'fechado: confira em 13º salário':'feche na aba 13º salário']]:[])].sort((p,q)=>p[0].localeCompare(q[0]));
  // Alertas: sem e-mail, dados do eSocial, experiência vencendo, férias, aniversários do mês que vem
  const al=[];if(semEmail.length)al.push(['warn','mail',`${semEmail.length} pessoa(s) sem e-mail para o holerite`,semEmail.map(c=>PT().curto(c.nome)).join(', '),'emails']);
  for(const c of ativos){if(c.tipo_contrato==='experiencia'&&c.admissao){const fim=new Date(c.admissao+'T12:00');fim.setDate(fim.getDate()+(Number(c.experiencia_dias)||45)-1);const f=fim.toISOString().slice(0,10),d=Math.round((fim-new Date())/864e5);if(d>=0&&d<=15)al.push(['warn','calendar',`Experiência de ${PT().curto(c.nome)} termina em ${br(f)}`,`faltam ${d} dia(s): prorrogar ou efetivar`,null])}
@@ -192,13 +258,14 @@ function baixar(blob,nome){const a=document.createElement('a');a.href=URL.create
 const num=v=>{const s=String(v??'').trim();if(!s)return null;const n=Number(s.includes(',')?s.replace(/\./g,'').replace(',','.'):s);return Number.isFinite(n)?n:null};
 
 // ── Eventos ──
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-fl],[data-fl-aba],[data-fl-ver],[data-fl-rm],[data-fl-contrato],[data-fl-salvact],[data-fl-pdf]');if(!b)return;const d=b.dataset;
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-fl],[data-fl-aba],[data-fl-ver],[data-fl-rm],[data-fl-contrato],[data-fl-salvact],[data-fl-pdf],[data-d13],[data-d13-ver],[data-d13-parc],[data-d13-pdf]');if(!b)return;const d=b.dataset;
+ if(d.d13||d.d13Ver||d.d13Parc||d.d13Pdf)return acao13(b,d);
  if(d.flAba){e.preventDefault();st.aba=d.flAba;render();return}
  if(d.flVer){const c=colabs().find(x=>x.id===d.flVer),h=c&&holerite(c,st.comp);if(!h)return;modal(`Holerite · ${compLabel(st.comp)}`,`${holeriteHtml(h)}<div class="modalfoot"><button data-action="close">Fechar</button><button data-fl="email" data-so="${c.id}">${icon('send')} Enviar por e-mail</button><button class="primary" data-fl-pdf="${c.id}">${icon('download')} PDF</button></div>`);return}
  if(d.flPdf){try{const c=colabs().find(x=>x.id===d.flPdf),r=await pdf(holerite(c,st.comp));baixar(new Blob([r.bytes],{type:'application/pdf'}),r.nome)}catch(x){toast(x.message)}return}
  if(d.flRm){const {error}=await Cloud.client.from('folha_lancamentos').delete().eq('workspace_id',Cloud.ws).eq('id',d.flRm);if(error)return toast(error.message);await carregar(true);return}
  if(d.flContrato){contrato(d.flContrato);return}
- if(d.flSalvact){const s=num($('#ctS').value),vt=num($('#ctVT').value)||0,em=($('#ctEm')?.value||'').trim().toLowerCase();if(s==null||s<0)return toast('Informe o salário.');if(em&&!/^[^s@]+@[^s@]+.[^s@]+$/.test(em))return toast('E-mail inválido.');
+ if(d.flSalvact){const s=num($('#ctS').value),vt=num($('#ctVT').value)||0,em=($('#ctEm')?.value||'').trim().toLowerCase();if(s==null||s<0)return toast('Informe o salário.');if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return toast('E-mail inválido.');
   const row={vinculo:$('#ctV').value,salario:s,admissao:$('#ctA').value||null,demissao:$('#ctDm').value||null,dependentes_ir:Number($('#ctDep').value)||0,vale_transporte:vt,politica_horas:$('#ctH').value,pix:$('#ctPix').value.trim()||null,proximo_em:$('#ctPV').value?($('#ctPE').value||null):null,proximo_vinculo:$('#ctPV').value&&$('#ctPE').value?$('#ctPV').value:null,proximo_salario:$('#ctPV').value&&$('#ctPE').value?num($('#ctPS').value):null,fgts_prolabore:!!$('#ctFg')?.checked,email:em||null,eventos:[...document.querySelectorAll('#ctEvs .ctev')].map(r=>({descricao:r.querySelector('.evD').value.trim(),valor:num(r.querySelector('.evV').value)||0,tipo:r.querySelector('.evT').value,tributavel:r.querySelector('.evTr').checked,proporcional:r.querySelector('.evP').checked})).filter(x=>x.descricao&&x.valor>0),updated_at:new Date().toISOString()};
   const {error}=await Cloud.client.from('ponto_colaboradores').update(row).eq('workspace_id',Cloud.ws).eq('id',d.flSalvact);if(error)return toast(error.message);
   await Cloud.client.from('ponto_auditoria').insert({workspace_id:Cloud.ws,colaborador_id:d.flSalvact,acao:'Contrato alterado',depois:{vinculo:row.vinculo,salario:row.salario,horas:row.politica_horas},por:quem()});closeModal();toast('Contrato salvo.');await PT().recarregar();render();return}
@@ -212,7 +279,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-fl],
   case 'ev-rm':{b.closest('.ctev')?.remove();break}
   case 'lancar':{const v=num($('#flV').value),desc=$('#flD').value.trim();if(!(v>0))return toast('Informe o valor.');if(desc.length<3)return toast('Descreva o lançamento.');
    const {error}=await Cloud.client.from('folha_lancamentos').insert({workspace_id:Cloud.ws,colaborador_id:$('#flP').value,competencia:st.comp,tipo:$('#flT').value,descricao:desc,referencia:$('#flR').value.trim()||null,valor:v,tributavel:$('#flTr').checked,criado_por:quem()});if(error)return toast(error.message);toast('Lançado.');await carregar(true);break}
-  case 'fechar':{const F=folhaDoMes(st.comp).filter(x=>!x.h.fechado);modal('Fechar a folha',`<p>Fecha ${compLabel(st.comp)} de <b>${F.length}</b> pessoa(s): o holerite fica congelado com os valores de agora (mesmo que o ponto ou as tabelas mudem depois). Líquido total <b>${R(F.reduce((a,x)=>a+x.h.liquido,0))}</b>.</p><div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-fl="fecharok">Fechar folha</button></div>`);break}
+  case 'fechar':{const F=folhaDoMes(st.comp).filter(x=>!x.h.fechado),pend=F.filter(x=>x.h.pendPonto);
+   if(pend.length){modal('Ponto incompleto',`<p>Antes de fechar, lance o ponto (ou classifique os dias como falta, feriado ou folga) de quem está na regra "pagar extras e descontar":</p><ul>${pend.map(x=>`<li><b>${esc(x.c.nome)}</b>: ${x.h.pendPonto} dia(s) útil(eis) sem registro</li>`).join('')}</ul><p class="caption">Esses dias não são descontados sozinhos, para um cartão ainda não lançado não virar falta.</p><div class="modalfoot"><button class="primary" data-action="close">Entendi</button></div>`);break}
+   modal('Fechar a folha',`<p>Fecha ${compLabel(st.comp)} de <b>${F.length}</b> pessoa(s): o holerite fica congelado com os valores de agora (mesmo que o ponto ou as tabelas mudem depois). Líquido total <b>${R(F.reduce((a,x)=>a+x.h.liquido,0))}</b>.</p><div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-fl="fecharok">Fechar folha</button></div>`);break}
   case 'fecharok':{const F=folhaDoMes(st.comp).filter(x=>!x.h.fechado),rows=F.map(({c,h})=>({workspace_id:Cloud.ws,competencia:st.comp,colaborador_id:c.id,holerite:h,bruto:h.bruto,descontos:h.descontos,liquido:h.liquido,fgts:h.fgts,encargos:h.encargos,fechado_por:quem()}));
    const {error}=await Cloud.client.from('folha_fechamentos').insert(rows);if(error)return toast(error.message);await Cloud.client.from('ponto_auditoria').insert({workspace_id:Cloud.ws,acao:`Folha de ${st.comp} fechada`,depois:{pessoas:rows.length,liquido:r2(rows.reduce((a,r)=>a+r.liquido,0))},por:quem()});closeModal();toast('Folha fechada. Para mandar os holerites, use "Enviar por e-mail".');await carregar(true);break}
   case 'reabrir':{if(folhaDoMes(st.comp).some(x=>x.h.lancado))return toast('Já foi lançada no contas a pagar: exclua os títulos da folha antes de reabrir.');modal('Reabrir a folha',`<p>Os holerites de ${compLabel(st.comp)} voltam a ser recalculados. Use para corrigir e fechar de novo.</p><div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-fl="reabrirok">Reabrir</button></div>`);break}
@@ -226,7 +295,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-fl],
   case 'csv':{const F=folhaDoMes(st.comp),L=[['pessoa','vinculo','codigo','descricao','referencia','provento','desconto']];for(const {c,h} of F){const vv=VINC[h.colaborador.vinculo];for(const i of h.itens)L.push([c.nome,vv,i.cod,i.desc,i.ref||'',i.tipo==='p'?i.valor:'',i.tipo==='d'?i.valor:'']);L.push([c.nome,vv,'','LÍQUIDO','',h.liquido,''],[c.nome,vv,'','FGTS (empresa)','',h.fgts,''],[c.nome,vv,'','Encargos (empresa)','',h.encargos,''])}
    const txt='﻿'+L.map(r=>r.map(v=>typeof v==='number'?String(v).replace('.',','):/[;"\n]/.test(String(v))?`"${String(v).replace(/"/g,'""')}"`:v).join(';')).join('\n');baixar(new Blob([txt],{type:'text/csv;charset=utf-8'}),`folha-${st.comp}.csv`);break}
   case 'zip':{try{await carregaLib('JSZip','https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');const z=new JSZip();for(const {h} of folhaDoMes(st.comp)){const r=await pdf(h);z.file(r.nome,r.bytes)}baixar(await z.generateAsync({type:'blob'}),`holerites-${st.comp}.zip`)}catch(x){toast(x.message)}break}
-  case 'salvartab':{const p=JSON.parse(JSON.stringify(P()));for(const i of document.querySelectorAll('[data-tb]')){const path=i.dataset.tb.split('.');if(path[0]==='vigencia'){p.vigencia=i.value;continue}const v=num(i.value);let o=p;for(let j=0;j<path.length-1;j++)o=o[path[j]];o[path[path.length-1]]=v}
+  case 'salvartab':{const p=JSON.parse(JSON.stringify(P()));for(const i of document.querySelectorAll('[data-tb]')){const path=i.dataset.tb.split('.');if(path[0]==='vigencia'||path[0]==='inss_arred'){p[path[0]]=i.value;continue}const v=num(i.value);let o=p;for(let j=0;j<path.length-1;j++)o=o[path[j]];o[path[path.length-1]]=v}
    const {error}=await Cloud.client.from('folha_parametros').upsert({workspace_id:Cloud.ws,dados:p,updated_at:new Date().toISOString()});if(error)return toast(error.message);await Cloud.client.from('ponto_auditoria').insert({workspace_id:Cloud.ws,acao:'Tabelas da folha alteradas',depois:{vigencia:p.vigencia},por:quem()});toast('Tabelas salvas.');await carregar(true);break}
   case 'padraotab':{const {error}=await Cloud.client.from('folha_parametros').upsert({workspace_id:Cloud.ws,dados:PADRAO,updated_at:new Date().toISOString()});if(error)return toast(error.message);toast('Tabelas padrão restauradas.');await carregar(true);break}
  }});
@@ -259,10 +328,42 @@ function titulos(){const F=folhaDoMes(st.comp).filter(x=>x.h.fechado),s=f=>r2(F.
  if(fgts>0)T.push({...base,id:`FOLHA-${st.comp}-FGTS`,fornecedor:'Caixa · FGTS Digital',descricao:`FGTS ${compLabel(st.comp)}`,vencimento:v20,valor:fgts,categoria:'Salários e encargos'});
  if(ir>0)T.push({...base,id:`FOLHA-${st.comp}-IRRF`,fornecedor:'Receita Federal',descricao:`IRRF sobre salários e pró-labore ${compLabel(st.comp)} (DCTFWeb)`,vencimento:v20,valor:ir,categoria:'Impostos e taxas'});
  return T}
-document.addEventListener('change',e=>{if(e.target.matches('[data-fl-comp]')&&/^\d{4}-\d{2}$/.test(e.target.value)){st.comp=e.target.value;render()}});
+// Ações da aba 13º salário: ver/baixar o recibo, fechar e reabrir a parcela e lançar no contas a pagar.
+async function acao13(b,d){const ano=st.ano13,parc=st.parc13,cp=comp13(ano,parc);
+ if(d.d13Parc){st.parc13=d.d13Parc;render();return}
+ if(d.d13Ver){const c=colabs().find(x=>x.id===d.d13Ver),h=c&&holerite13(c,ano,parc);if(!h)return;modal(`Recibo · ${compLabel(cp)}`,`${holeriteHtml(h)}<div class="modalfoot"><button data-action="close">Fechar</button><button class="primary" data-d13-pdf="${c.id}">${icon('download')} PDF</button></div>`);return}
+ if(d.d13Pdf){try{const c=colabs().find(x=>x.id===d.d13Pdf),r=await pdf(holerite13(c,ano,parc));baixar(new Blob([r.bytes],{type:'application/pdf'}),r.nome)}catch(x){toast(x.message)}return}
+ const L=lista13();
+ switch(d.d13){
+  case 'fechar':{const F=L.filter(x=>!x.h.fechado);if(parc==='1'){const ja=F.filter(x=>fechado(x.c.id,comp13(ano,'2')));if(ja.length)return toast(`A 2ª parcela de ${ja.map(x=>PT().curto(x.c.nome)).join(', ')} já está fechada: reabra a 2ª parcela antes.`)}
+   modal(`Fechar ${compLabel(cp)}`,`<p>Fecha o ${compLabel(cp)} de <b>${F.length}</b> pessoa(s): o recibo fica congelado com os valores de agora. Líquido total <b>${R(F.reduce((a,x)=>a+x.h.liquido,0))}</b>, a pagar até ${new Date(venc13(ano,parc)+'T12:00').toLocaleDateString('pt-BR')}.</p>${parc==='2'&&F.some(x=>!fechado(x.c.id,comp13(ano,'1')))?'<p class="caption">Quem não tem a 1ª parcela fechada recebe o 13º em parcela única.</p>':''}<div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-d13="fecharok">Fechar</button></div>`);break}
+  case 'fecharok':{const F=L.filter(x=>!x.h.fechado),rows=F.map(({c,h})=>({workspace_id:Cloud.ws,competencia:cp,colaborador_id:c.id,holerite:h,bruto:h.bruto,descontos:h.descontos,liquido:h.liquido,fgts:h.fgts,encargos:h.encargos,fechado_por:quem()}));if(!rows.length)return closeModal();
+   const {error}=await Cloud.client.from('folha_fechamentos').insert(rows);if(error)return toast(error.message);await Cloud.client.from('ponto_auditoria').insert({workspace_id:Cloud.ws,acao:`${compLabel(cp)} fechado`,depois:{pessoas:rows.length,liquido:r2(rows.reduce((a,r)=>a+r.liquido,0))},por:quem()});
+   for(const r of rows)delete st.med13[`${r.colaborador_id}|${parc}`];closeModal();toast(`${compLabel(cp)} fechado.`);await carregar(true);break}
+  case 'reabrir':{if(L.some(x=>x.h.lancado))return toast('Já foi lançado no contas a pagar: exclua os títulos antes de reabrir.');if(parc==='1'&&L.some(x=>fechado(x.c.id,comp13(ano,'2'))))return toast('A 2ª parcela já está fechada e desconta a 1ª: reabra a 2ª parcela antes.');
+   modal(`Reabrir ${compLabel(cp)}`,'<p>Os recibos voltam a ser recalculados. Use para corrigir e fechar de novo.</p><div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-d13="reabrirok">Reabrir</button></div>');break}
+  case 'reabrirok':{const {error}=await Cloud.client.from('folha_fechamentos').delete().eq('workspace_id',Cloud.ws).eq('competencia',cp);if(error)return toast(error.message);await Cloud.client.from('ponto_auditoria').insert({workspace_id:Cloud.ws,acao:`${compLabel(cp)} reaberto`,por:quem()});closeModal();await carregar(true);break}
+  case 'pagar':{const T=titulos13();modal('Lançar no contas a pagar',`<p>Estes títulos entram no contas a pagar (origem "folha"), seguindo a aprovação configurada:</p><div class="tablebox"><table><tbody>${T.map(t=>`<tr><td>${esc(t.descricao)}</td><td>${new Date(t.vencimento+'T12:00').toLocaleDateString('pt-BR')}</td><td class="num">${R(t.valor)}</td></tr>`).join('')}</tbody></table></div><div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-d13="pagarok">Lançar ${T.length} título(s)</button></div>`);break}
+  case 'pagarok':{const T=titulos13();db.payables=db.payables||[];let n=0;for(const t of T){if(db.payables.some(p=>p.id===t.id))continue;db.payables.push((window.Pagamentos?.marcar||(x=>x))(t));n++}save();
+   await Cloud.client.from('folha_fechamentos').update({lancado_pagar:true}).eq('workspace_id',Cloud.ws).eq('competencia',cp);await Cloud.client.from('ponto_auditoria').insert({workspace_id:Cloud.ws,acao:`${compLabel(cp)} lançado no contas a pagar`,depois:{titulos:n},por:quem()});closeModal();toast(`${n} título(s) lançados no contas a pagar.`);await carregar(true);break}
+  case 'zip':{try{await carregaLib('JSZip','https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');const z=new JSZip();for(const {h} of L){const r=await pdf(h);z.file(r.nome,r.bytes)}baixar(await z.generateAsync({type:'blob'}),`13-salario-${cp}.zip`)}catch(x){toast(x.message)}break}
+  case 'email':{const linhas=L.map(({c,h})=>{const f=fechado(c.id,cp),ok=!!c.email&&h.fechado,motivo=!c.email?'sem e-mail (cadastre em Contratos)':!h.fechado?'ainda não fechado':'';
+    return `<label class="row" style="gap:10px;padding:8px 0;border-top:1px solid var(--line);font-weight:400;align-items:center"><input type="checkbox" class="check" data-d13-envsel="${c.id}" ${ok?'checked':'disabled'}><span style="flex:1"><b>${esc(c.nome)}</b><br><span class="caption">${c.email?esc(c.email):''}${motivo?`<span class="${c.email?'gold':'red'}">${c.email?' · ':''}${motivo}</span>`:''}</span></span>${f?.enviado_em?`<span class="badge info">enviado ${new Date(f.enviado_em).toLocaleDateString('pt-BR')}</span>`:''}</label>`}).join('');
+   modal(`Enviar por e-mail · ${compLabel(cp)}`,`<p class="caption" style="margin-top:-6px">Cada pessoa recebe só o próprio recibo do 13º, no e-mail cadastrado no contrato.</p><div>${linhas}</div><div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-d13="emailok">${icon('send')} Enviar</button></div>`);break}
+  case 'emailok':{const ids=[...document.querySelectorAll('[data-d13-envsel]:checked')].map(x=>x.dataset.d13Envsel);if(!ids.length)return toast('Marque ao menos uma pessoa.');b.disabled=true;b.textContent='Enviando…';
+   const b64=buf=>{let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};let ok=0;const falhas=[];
+   for(const {c,h} of L.filter(x=>ids.includes(x.c.id)&&x.h.fechado&&x.c.email)){try{const r=await pdf(h);
+     // Ação própria do 13º (assunto "13º salário de AAAA"): um servidor sem ela recusa, e nada sai com o assunto do mês.
+     const {data,error}=await Cloud.client.functions.invoke('integrations',{body:{workspace_id:Cloud.ws,action:'folha13_email',competencia:cp,colaborador_id:c.id,anexos:[{nome:r.nome,base64:b64(r.bytes)}]}});
+     if(error){let m=error.message;try{m=(await error.context.json()).error||m}catch{}throw Error(/ação desconhecida/i.test(m)?'o servidor ainda não tem o envio do 13º (atualização da função integrations)':m)}if(data?.ok)ok++}catch(x){falhas.push(`${PT().curto(c.nome)}: ${x.message}`)}}
+   closeModal();await carregar(true);toast([ok?`Recibo do ${compLabel(cp)} enviado para ${ok} pessoa(s).`:'',falhas.length?`Falhou: ${falhas.join(' · ')}`:''].filter(Boolean).join(' '));break}
+ }}
+document.addEventListener('change',e=>{if(e.target.matches('[data-fl-comp]')&&/^\d{4}-\d{2}$/.test(e.target.value)){st.comp=e.target.value;render()}
+ if(e.target.matches('[data-d13-ano]')){const a=Number(e.target.value);if(a>=2020&&a<=2100){st.ano13=a;render()}}
+ if(e.target.matches('[data-d13-med]')){const v=num(e.target.value);const key=`${e.target.dataset.d13Med}|${st.parc13}`;if(v==null)delete st.med13[key];else if(v>=0)st.med13[key]=v;render()}});
 // Usado por Pessoas (férias e rescisão): mesmas tabelas e o mesmo IRRF (simplificado e redutor) da folha.
 function irrfCalc(rend,inss,dependentes){const p=P(),legais=inss+(Number(dependentes)||0)*p.irrf_dependente,ded=Math.max(legais,p.irrf_simplificado),base=r2(Math.max(0,rend-ded));let ir=irrfTabela(base,p.irrf);if(rend<=p.redutor_isento_ate)ir=0;else if(rend<=p.redutor_ate)ir=r2(Math.max(0,ir-Math.max(0,p.redutor_a-p.redutor_b*rend)));return {ir,base}}
-window.Folha={contrato,diaUtil5,dia20,acessoLiberado:()=>{if(/^(folha|folhapainel|ponto|pessoas|ps[a-z]+)$/.test(page))render();window.Pessoas?.acessoLiberado?.()},calcular,vigente,tabelas:()=>P(),inss:b=>inssProgressivo(b,P().inss),irrf:irrfCalc,fechamentos:()=>st.fech,garantir:()=>carregar(),parametros:()=>st.P,salvarParametros:async d=>{const {error}=await Cloud.client.from('folha_parametros').upsert({workspace_id:Cloud.ws,dados:{...P(),...d},updated_at:new Date().toISOString()});if(error)throw error;await carregar(true)}};
+window.Folha={contrato,diaUtil5,dia20,calc13,acessoLiberado:()=>{if(/^(folha|folhapainel|ponto|pessoas|ps[a-z]+)$/.test(page))render();window.Pessoas?.acessoLiberado?.()},calcular,vigente,tabelas:()=>P(),inss:(b,modo)=>inssProgressivo(b,P().inss,modo),irrf:irrfCalc,fechamentos:()=>st.fech,garantir:()=>carregar(),parametros:()=>st.P,salvarParametros:async d=>{const {error}=await Cloud.client.from('folha_parametros').upsert({workspace_id:Cloud.ws,dados:{...P(),...d},updated_at:new Date().toISOString()});if(error)throw error;await carregar(true)}};
 addPage('folha','wallet','Folha mensal',view,'Holerites a partir do contrato, do ponto e dos lançamentos do mês: INSS, IRRF, FGTS, encargos, guias e lançamento no contas a pagar. Só quem criou a empresa acessa.','',()=>{});
 addPage('folhapainel','wallet','Painel da folha',painelView,'Quem está na folha, quanto custa, o calendário do mês, o que precisa de atenção e o contrato e e-mail de cada pessoa.','',()=>{});
 })();
