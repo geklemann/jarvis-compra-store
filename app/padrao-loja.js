@@ -166,7 +166,30 @@ function devolver(g){if(!g||g.page!==(typeof page!=='undefined'?page:''))return;
  let el=null;if(g.foco){try{el=view.querySelector(g.foco)}catch{el=null}}
  if(el&&(doc.activeElement===doc.body||!doc.activeElement)){try{el.focus({preventScroll:true})}catch{/* sem foco */}}
  if(el&&g.topo!=null){const d=el.getBoundingClientRect().top-g.topo;if(Math.abs(d)>1&&!el.closest('.modal'))window.scrollBy(0,d)}}
-if(typeof render==='function'){const r0=render;render=function(){let g=null;try{g=guardar()}catch{/* segue */}const r=r0.apply(this,arguments);try{devolver(g)}catch{/* segue */}try{depois()}catch{/* nunca atrapalha a tela */}return r}}
+// ───────────── Menu lateral ─────────────
+// O app inteiro (com o menu) é redesenhado a cada clique: sem isto, o menu voltava ao topo, o item clicado perdia o
+// foco e não ficava marcado. Agora a rolagem do menu fica onde estava, o item clicado continua sob o mouse, com o
+// foco, e fica com um destaque suave de "usado agora" até o próximo clique no menu.
+const MENU_ROL='.erp .side .menu,.erp aside,.erp .subnav';
+let menuRecente=null; // [seletor, ordem entre os iguais]
+function chaveMenu(el){const b=el?.closest?.('[data-nav],[data-mtoggle],[data-mgrupo],[data-msec],[data-mfav]');if(!b||!b.closest('.erp .side,.erp aside'))return null;
+ const at=['data-nav','data-mtoggle','data-mgrupo','data-msec','data-mfav'].find(x=>b.hasAttribute(x));const sel=`${b.tagName.toLowerCase()}[${at}="${CSS.escape(b.getAttribute(at))}"]`;
+ return [sel,[...doc.querySelectorAll(sel)].filter(x=>x.closest('.erp .side,.erp aside')).indexOf(b)]}
+function acharMenu(k){if(!k)return null;try{const l=[...doc.querySelectorAll(k[0])].filter(x=>x.closest('.erp .side,.erp aside'));return l[k[1]]||l[0]||null}catch{return null}}
+doc?.addEventListener?.('pointerdown',e=>{const k=chaveMenu(e.target);if(k)menuRecente=k},true);
+doc?.addEventListener?.('keydown',e=>{if(e.key==='Enter'||e.key===' '){const k=chaveMenu(e.target);if(k)menuRecente=k}},true);
+function guardarMenu(){const rol=[...doc.querySelectorAll(MENU_ROL)].map(e=>e.scrollTop);const a=doc.activeElement,k=chaveMenu(a);
+ return {rol,foco:k,topo:k?a.getBoundingClientRect().top:null}}
+function devolverMenu(g){if(!g)return;const l=[...doc.querySelectorAll(MENU_ROL)];if(l.length===g.rol.length)l.forEach((e,i)=>{if(g.rol[i]&&Math.abs(e.scrollTop-g.rol[i])>1)e.scrollTop=g.rol[i]});
+ for(const x of doc.querySelectorAll('.pd-recente'))x.classList.remove('pd-recente');
+ const r=acharMenu(menuRecente);if(r&&!r.classList.contains('active'))r.classList.add('pd-recente');
+ const el=acharMenu(g.foco);if(!el)return;
+ if(doc.activeElement===doc.body||!doc.activeElement){try{el.focus({preventScroll:true})}catch{/* sem foco */}}
+ const sc=el.closest('.menu')||el.closest('aside');if(!sc)return;
+ // Fica sob o mouse (um grupo que abriu ou fechou acima dele não o empurra) e, se mesmo assim sair da área, aparece.
+ if(g.topo!=null){const d=el.getBoundingClientRect().top-g.topo;if(Math.abs(d)>1)sc.scrollTop+=d}
+ const rs=sc.getBoundingClientRect(),re=el.getBoundingClientRect();if(re.top<rs.top||re.bottom>rs.bottom)el.scrollIntoView({block:'nearest'})}
+if(typeof render==='function'){const r0=render;render=function(){let g=null,gm=null;try{g=guardar()}catch{/* segue */}try{gm=guardarMenu()}catch{/* segue */}const r=r0.apply(this,arguments);try{devolver(g)}catch{/* segue */}try{devolverMenu(gm)}catch{/* segue */}try{depois()}catch{/* nunca atrapalha a tela */}return r}}
 
 window.AjudaLoja={link,capitulo,htmlAcademia,ajuda,CAPITULOS,TELAS_CAP,partesNumero,formatar,valorOrdem,comparar,convite,avisosVisiveis,PAGINA};
 })();

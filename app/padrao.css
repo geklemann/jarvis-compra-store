@@ -160,3 +160,6 @@ body.padrao :is(button,a,[tabindex],input,select,textarea,th.pd-ord):focus-visib
  body.padrao .pd-pager{justify-content:center}
 }
 @media print{body.padrao .pd-pular,body.padrao .pd-avisos{display:none!important}}
+
+/* O último item clicado no menu lateral fica com um destaque suave ("usado agora"), até o próximo clique no menu. */
+.erp .side .pd-recente:not(.active),.erp aside .pd-recente:not(.active){background:color-mix(in srgb,var(--text) 6%,transparent)!important;border-radius:8px}
