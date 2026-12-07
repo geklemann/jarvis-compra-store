@@ -23,7 +23,10 @@ function marcarTodas(ti,quer){const r0=window.render;let mudou=0;
 document.addEventListener('change',e=>{const cx=e.target.closest?.('input[data-sel-todas]');if(!cx)return;e.stopPropagation();marcarTodas(Number(cx.dataset.selTodas),cx.checked)},true);
 // Depois de cada desenho da tela e de cada clique numa caixa de linha, atualiza a caixa do cabeçalho.
 let pend=false;const agendar=()=>{if(pend)return;pend=true;setTimeout(()=>{pend=false;preparar()},30)};
-new MutationObserver(agendar).observe(document.body,{childList:true,subtree:true});
+// Quando a tela é redesenhada, recoloca a caixa antes da pintura (e não 30 ms depois): senão o cabeçalho perde a
+// caixa por um instante e a tabela encolhe e volta a cada linha marcada.
+let dentro=false;new MutationObserver(ms=>{const view=document.getElementById('view');
+ if(view&&!dentro&&ms.some(m=>view.contains(m.target)||m.target.contains?.(view))){dentro=true;try{preparar()}catch{/* segue */}finally{dentro=false}}else agendar()}).observe(document.body,{childList:true,subtree:true});
 document.addEventListener('change',e=>{if(e.target.matches?.('td input[type=checkbox]'))agendar()});
 window.Selecao={preparar,marcarTodas};
 })();

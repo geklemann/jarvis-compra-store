@@ -114,8 +114,9 @@ body.vidro .bar{background:rgb(var(--ar) / 12%);height:6px}
 body.vidro .fcbar i,body.vidro .bar i{background:linear-gradient(90deg,var(--g2),var(--hot))}
 
 /* ─── Entrada suave das telas ─── */
-body.vidro #view>*{animation:vdUp .45s cubic-bezier(.2,.8,.2,1) both}
-body.vidro #view>*:nth-child(2){animation-delay:.04s}body.vidro #view>*:nth-child(3){animation-delay:.08s}body.vidro #view>*:nth-child(4){animation-delay:.12s}
+/* Só ao abrir uma tela (classe pd-entra, padrao-loja.js): redesenhar a mesma tela (marcar uma caixa, filtrar) não anima. */
+body.vidro #view.pd-entra>*{animation:vdUp .45s cubic-bezier(.2,.8,.2,1) both}
+body.vidro #view.pd-entra>*:nth-child(2){animation-delay:.04s}body.vidro #view.pd-entra>*:nth-child(3){animation-delay:.08s}body.vidro #view.pd-entra>*:nth-child(4){animation-delay:.12s}
 @keyframes vdUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 
 
