@@ -12,11 +12,14 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== self.location.origin || !u.searchParams.has('v')) return;
+  // Vídeo, áudio, legenda e pedido em pedaços (Range) vão direto à rede: o cache não guarda resposta parcial (206) e o
+  // vídeo da Academia não tocava quando este service worker estava instalado (25/11/2026).
+  if (e.request.headers.has('range') || ['video', 'audio', 'track'].includes(e.request.destination) || /\.(mp4|webm|m4a|mp3|vtt|m3u8)$/i.test(u.pathname)) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE), salvo = await c.match(e.request);
     if (salvo) return salvo;
     const r = await fetch(e.request);
-    if (r.ok) {
+    if (r.status === 200) {
       await c.put(e.request, r.clone());
       // Remove as versões antigas do mesmo arquivo, para o cache não crescer a cada publicação.
       for (const k of await c.keys()) { const x = new URL(k.url); if (x.pathname === u.pathname && x.search !== u.search) await c.delete(k); }

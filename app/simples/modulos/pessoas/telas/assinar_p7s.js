@@ -4,7 +4,7 @@
 // NUNCA saem do aparelho: a biblioteca node-forge (carregada do cdnjs, com o jsDelivr de reserva) só abre o .pfx; o
 // SignedData do CMS é montado pelo motor (rep_p.js › assinaturaDestacada). Certificado A3 (token/cartão) não abre no
 // navegador: assine o .txt baixado no assinador ICP-Brasil do certificado (ex.: Assinador SERPRO), gerando o .p7s
-// destacado — passo a passo em docs/ponto/CONFORMIDADE-671.md. Usado pelo Jarvis ERP e pelo Jarvis E-Commerce.
+// destacado — passo a passo em docs/ponto/CONFORMIDADE-671.md. Usado pelo Jarvis ERP Simples e pelo Jarvis E-Commerce.
 import * as REP from '../../../motor/rep_p.js';
 
 const FONTES = ['https://cdnjs.cloudflare.com/ajax/libs/forge/1.3.1/forge.min.js', 'https://cdn.jsdelivr.net/npm/node-forge@1.3.1/dist/forge.min.js'];

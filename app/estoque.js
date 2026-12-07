@@ -191,7 +191,7 @@ addPage('estparado','box','Estoque parado',paradoView,'Dinheiro parado em produt
 let fotoMap=null,fotoN=-1;
 function foto(sku){if(fotoN!==st.lista.length){fotoMap=new Map(st.lista.map(p=>[String(p.id).trim(),p.imagem]));fotoN=st.lista.length}const u=fotoMap.get(String(sku||'').trim());
  return `<span class="pfoto">${u?`<img src="${esc(u)}" alt="" loading="lazy" onerror="this.remove()">`:''}</span>`}
-window.Estoque={foto,carregar,sugestao,gruposCompra,lista:()=>st.lista,parado:()=>parado().itens,
+window.Estoque={foto,carregar,filtrar:f=>{st.filtro=f||'todos';st.busca='';st.pag=0},carregado:()=>st.carregado,sugestao,gruposCompra,lista:()=>st.lista,parado:()=>parado().itens,
  /* Já tentou carregar (com ou sem produtos)? Sem nuvem não há o que carregar. Evita telas pedindo carga sem fim. */
  carregado:()=>!!st.carregado||!window.Cloud?.ws,carregando:()=>!!st.carregando,
  vazioHtml:()=>`<div class="empty">Nenhum produto ainda — conecte o ERP de origem ou cadastre produtos.<div class="row" style="justify-content:center;margin-top:12px"><button class="small" data-nav="integracoes">Integrações</button><button class="small" data-nav="cadprodutos">Cadastrar produtos</button></div></div>`,recalc:()=>{cache=null},avisos:()=>{if(!st.carregado)return [];const {linhas}=base(),r=linhas.filter(l=>l.status==='ruptura'),c=linhas.filter(l=>l.status==='comprar');const out=[];

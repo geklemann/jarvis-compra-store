@@ -218,7 +218,7 @@ function blocoFeed(P){const l=[...P.deHoje].reverse().slice(0,8),tot=P.deHoje.re
   ${l.length?`<ul class="rzfeed-l">${l.map((o,i)=>`<li style="--i:${i}">${logo(o.platform)}<div><strong>${esc(o.items?.[0]?.title||'Pedido '+o.id)}${(o.items?.length||0)>1?` <small>+${o.items.length-1}</small>`:''}</strong><small>${esc(o.platform)} · ${esc(o.state||o.customer?.state||'')}</small></div><em>${money(o.gross)}</em></li>`).join('')}</ul>`:'<div class="rzvazio"><p>Nenhum pedido hoje ainda.</p></div>'}</section>`}
 
 function view(){const P=painel(),t=texto(P.d);
- return `<div class="rz">${blocoAbertura(P)}
+ return `<div class="rz">${blocoAbertura(P)}${window.Agora?.bloco?.()||''}
   <div class="rzgrid g21">${blocoVendas(P)}${blocoMetas(P)}</div>
   <div class="rzgrid g11">${blocoCascata(P)}${blocoCanais(P)}</div>
   <div class="rzgrid g11">${blocoMapa(P)}${blocoCaixa(P)}</div>
@@ -240,7 +240,7 @@ function ligarDica(raiz){const tip=$('#rzTip');if(!tip)return;
  raiz.addEventListener('keydown',e=>{const g=e.target.closest('g[data-nav]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();navigate(g.dataset.nav)}});
  raiz.addEventListener('click',e=>{const g=e.target.closest('g[data-nav]');if(g)navigate(g.dataset.nav)})}
 function links(t,d){const wa=$('[data-rs-link="wa"]'),ml=$('[data-rs-link="mail"]');if(wa)wa.href=`https://wa.me/?text=${encodeURIComponent(t)}`;if(ml)ml.href=`mailto:?subject=${encodeURIComponent('Resumo da semana · '+dBR(d.w.ini)+' a '+dBR(d.w.fim))}&body=${encodeURIComponent(t.replace(/\*/g,'').replace(/_/g,''))}`}
-function bind(){const raiz=$('.rz');if(!raiz)return;const P=painel();links(texto(P.d),P.d);ligarDica(raiz);animar()}
+function bind(){const raiz=$('.rz');if(!raiz)return;window.Agora?.carregarFaltantes?.();const P=painel();links(texto(P.d),P.d);ligarDica(raiz);animar()}
 
 // Imagem do resumo (1080 × 1350, formato de post) para mandar no WhatsApp ou guardar.
 function imagem(){const P=painel(),d=P.d,c=document.createElement('canvas');c.width=1080;c.height=1350;const g=c.getContext('2d');

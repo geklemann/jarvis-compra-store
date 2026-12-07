@@ -139,7 +139,7 @@ test('instância completa: projeto, chaves e domínio dela em config, preconnect
   assert.match(texto('features.js'), /criar a conta em jarvis\.lojateste\.com\.br\/app com/);
   assert.match(texto('diagnostico.js'), /contabilidade\. · jarvis\.lojateste\.com\.br<\/footer>/);
   assert.doesNotMatch(texto('empresa.js'), /jaarvis|Compare tudo em/);
-  assert.match(texto('suporte.js'), /https:\/\/jaarvis\.com\.br\/academia\/ecommerce\//);
+  assert.match(texto('suporte.js'), /https:\/\/jaarvis\.com\.br\/academia\/\?trilha=ecommerce/);
   assert.match(ler(saida, 'cliente.html'), /href="https:\/\/jaarvis\.com\.br\/privacidade\.html" target="_blank"/);
   // Ofuscação de fato: features.js em disco NÃO tem mais o texto literal (foi para o string array).
   assert.doesNotMatch(ler(saida, 'features.js'), /criar a conta em jarvis\.lojateste\.com\.br\/app com/, 'o arquivo publicado está ofuscado');
