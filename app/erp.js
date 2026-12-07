@@ -43,7 +43,7 @@ const MODS=[
  {id:'ven',ic:'link',t:'Vendas',grupos:[['Acompanhar',['dashboard','metas']],['Vender',['vendadireta','b2b']],['Produtos e regiões',['produtos','estados','clientes']],['Faturamento e repasses',['faturamento','reconcile','closing']]]},
  {id:'est',ic:'box',t:'Estoque',grupos:[['Estoque',['estoque','estcompras','estparado','pedcompra','sazonal','travaestoque']],['Operação',['chegada','movestoque','inventario','separacao','conferencia']]]},
  {id:'imp',ic:'ship',t:'Importações',grupos:[['Acompanhar',['importacoes']],['Cadastro',['impitens']],['Financeiro',['imppag']]]},
- {id:'fin',ic:'wallet',t:'Financeiro',grupos:[['A pagar',['pagar','compras']],['A receber',['receber']],['Bancos',['tesouraria','concbanco','sispag']],['Caixa',['fluxo']]]},
+ {id:'fin',ic:'wallet',t:'Financeiro',grupos:[['A pagar',['pagar','compras','fixas']],['A receber',['receber']],['Bancos',['tesouraria','concbanco','sispag']],['Caixa',['fluxo','agenda']]]},
  {id:'orc',ic:'target',t:'Orçamento',grupos:[['Planejar',['orcvisao','orcpremissas','orcreceitas','orcdespesas','orcpessoal','orcinvest']],['Resultado',['orcdre','orccaixa','orcamento']]]},
  {id:'fis',ic:'receipt',t:'Fiscal',grupos:[['Notas fiscais',['nfemitir','nfnotas','nfdevolucao','nfrecebidas']],['Tributos',['difal']],['Regras',['parametros','nfconfig']]]},
  {id:'crm',ic:'heart',t:'CRM',grupos:[['Clientes',['crm','crmclientes']],['Vender mais',['crmacoes','crmfases','crmreguas']],['Produtos e regiões',['crmprodutos','crmgeo']]]},
@@ -104,7 +104,7 @@ function avisos(){const c=contagens(),s=l=>money(round(l.reduce((a,t)=>a+saldoT(
  if(c.extrato)out.push(['info','swap',`${c.extrato} movimento(s) do extrato a conciliar`,'Conciliação bancária','concbanco']);
  if(c.notas)out.push(['info','receipt',`${c.notas} nota(s) de entrada nova(s)`,'Confira categorias e vencimentos','compras']);
  if(c.acessos)out.push(['warn','users',`${c.acessos} pedido(s) de acesso`,'Equipe e acessos','equipe']);
- out.push(...(window.Suporte?.avisos?.()||[]),...(window.Atendimento?.avisos?.()||[]),...(window.Estoque?.avisos?.()||[]),...(window.Faturamento?.avisos?.()||[]),...(window.Devolucoes?.avisos?.()||[]),...(window.NfDevolucao?.avisos?.()||[]),...(window.Difal?.avisos?.()||[]),...(window.Orcamento?.avisos?.()||[]),...(window.Margem?.avisos?.()||[]),...(window.Pagamentos?.avisos?.()||[]),...(window.NfRecebidas?.avisos?.()||[]),...(window.Resumo?.avisos?.()||[]),...(window.Ponto?.avisos?.()||[]));
+ out.push(...(window.Suporte?.avisos?.()||[]),...(window.Atendimento?.avisos?.()||[]),...(window.Estoque?.avisos?.()||[]),...(window.Faturamento?.avisos?.()||[]),...(window.Devolucoes?.avisos?.()||[]),...(window.NfDevolucao?.avisos?.()||[]),...(window.Difal?.avisos?.()||[]),...(window.Orcamento?.avisos?.()||[]),...(window.Margem?.avisos?.()||[]),...(window.Pagamentos?.avisos?.()||[]),...(window.ContasFixas?.avisos?.()||[]),...(window.Receber?.avisos?.()||[]),...(window.NfRecebidas?.avisos?.()||[]),...(window.Resumo?.avisos?.()||[]),...(window.Ponto?.avisos?.()||[]));
  return out}
 
 let paginaAnterior=null;
@@ -257,6 +257,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-mfav]');if
 function projecao(dias=30){const h=hoje(),s=window.Tesouraria?.saldos()||{total:0,contas:[]};let saldo=s.total;const serie=[];
  const entradas=new Map(),saidas=new Map();const add=(m,d,v)=>m.set(d,round((m.get(d)||0)+v));
  for(const o of db.orders){if(!['A receber','Em trânsito'].includes(status(o)))continue;const falta=round(net(o)-paid(o));if(falta<=0)continue;let d=o.due||addDias(o.date,30);if(d<addDias(h,-15))continue;if(d<h)d=h;add(entradas,d,falta)}
+ for(const r of window.VendaDireta?.titulos?.()||[]){if(!['aberto','parcial'].includes(r.status))continue;const f=round(Number(r.valor)-Number(r.valor_recebido||0));if(f<=0||!r.vencimento)continue;add(entradas,r.vencimento<h?h:r.vencimento,f)} // contas a receber (vendas diretas, receitas fixas)
  for(const t of abertos()){const d=t.vencimento<h?h:t.vencimento;add(saidas,d,saldoT(t))}
  for(let i=0;i<dias;i++){const d=addDias(h,i),en=entradas.get(d)||0,sa=saidas.get(d)||0;saldo=round(saldo+en-sa);serie.push({d,en,sa,saldo})}return {serie,inicial:s.total,contas:s.contas}}
 function graficoCaixa(serie){const W=900,H=260,max=Math.max(1,...serie.map(x=>Math.max(x.en,x.sa))),smin=Math.min(0,...serie.map(x=>x.saldo)),smax=Math.max(1,...serie.map(x=>x.saldo)),bw=W/serie.length;

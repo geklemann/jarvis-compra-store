@@ -152,7 +152,19 @@ function depois(){if(!doc?.getElementById)return;const view=doc.getElementById('
  [...view.querySelectorAll('table')].forEach((t,i)=>{try{prepararTabela(t,i)}catch{/* a tabela fica como veio */}});
  contar(view);
  lerAvisos();pintarAvisos()}
-if(typeof render==='function'){const r0=render;render=function(){const r=r0.apply(this,arguments);try{depois()}catch{/* nunca atrapalha a tela */}return r}}
+// Redesenhar a mesma tela (marcar uma caixa, filtrar, salvar) não pode jogar as listas para o topo nem tirar o foco do
+// campo: guarda a rolagem das tabelas, a da página e o campo em foco antes, e devolve depois.
+function guardar(){const view=doc?.getElementById?.('view');if(!view?.querySelectorAll)return null;const a=doc.activeElement;let foco=null;
+ try{if(a&&a!==view&&view.contains(a)){if(a.id)foco='#'+CSS.escape(a.id);else{const at=[...a.attributes].find(x=>x.name.startsWith('data-'));if(at)foco=`${a.tagName.toLowerCase()}[${at.name}="${CSS.escape(at.value)}"]`}}}catch{foco=null}
+ return {page:typeof page!=='undefined'?page:'',rol:[...view.querySelectorAll('.tablewrap,.gflista')].map(e=>[e.scrollTop,e.scrollLeft]),foco,topo:foco&&a?a.getBoundingClientRect().top:null,y:window.scrollY}}
+function devolver(g){if(!g||g.page!==(typeof page!=='undefined'?page:''))return;const view=doc.getElementById('view');if(!view)return;const l=[...view.querySelectorAll('.tablewrap,.gflista')];
+ if(l.length===g.rol.length)l.forEach((e,i)=>{const [t,lf]=g.rol[i];if(t)e.scrollTop=t;if(lf)e.scrollLeft=lf});
+ if(Math.abs(window.scrollY-g.y)>1)window.scrollTo(window.scrollX,g.y);
+ // O item clicado fica parado sob o mouse, mesmo que algo acima dele mude de altura (ex.: a barra "Baixar 1 selecionado").
+ let el=null;if(g.foco){try{el=view.querySelector(g.foco)}catch{el=null}}
+ if(el&&(doc.activeElement===doc.body||!doc.activeElement)){try{el.focus({preventScroll:true})}catch{/* sem foco */}}
+ if(el&&g.topo!=null){const d=el.getBoundingClientRect().top-g.topo;if(Math.abs(d)>1&&!el.closest('.modal'))window.scrollBy(0,d)}}
+if(typeof render==='function'){const r0=render;render=function(){let g=null;try{g=guardar()}catch{/* segue */}const r=r0.apply(this,arguments);try{devolver(g)}catch{/* segue */}try{depois()}catch{/* nunca atrapalha a tela */}return r}}
 
 window.AjudaLoja={link,capitulo,htmlAcademia,ajuda,CAPITULOS,TELAS_CAP,partesNumero,formatar,valorOrdem,comparar,convite,avisosVisiveis,PAGINA};
 })();
