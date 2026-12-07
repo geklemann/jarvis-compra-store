@@ -52,12 +52,24 @@ async function gnre(action,body={}){const r=await Cloud.client.functions.invoke(
 // gerada) é reenviado UMA vez, sozinho, em lotes de 1 guia (continuação do envio que a pessoa confirmou).
 // Depois disso, o agendador continua consultando; guia emitida nunca é reenviada.
 let acompanhando=null;
+// PDF das guias: o gravado pelo servidor na consulta ou, sem ele, pedido de novo ao portal (o servidor guarda).
+async function pdfDoLote(recibo){const {data,error}=await Cloud.client.from('gnre_guias').select('pdf_base64').eq('workspace_id',Cloud.ws).eq('recibo',recibo).not('pdf_base64','is',null).limit(1);if(error)throw error;
+ let p=data?.[0]?.pdf_base64;if(!p){try{p=(await gnre('pdf',{recibo}))?.pdf}catch{p=null}}return p||null}
+const salvarPdf=(recibo,p)=>download(`gnre-${recibo}.pdf`,Uint8Array.from(atob(p),c=>c.charCodeAt(0)),'application/pdf');
+// Depois do envio, cada lote emitido baixa o PDF sozinho, uma vez (o portal devolve um PDF por lote, com as guias dele).
+const pdfsBaixados=new Set();
+async function baixarPdfsDe(ids){if(!ids.length||!window.Cloud?.client)return;const {data,error}=await Cloud.client.from('gnre_guias').select('recibo').eq('workspace_id',Cloud.ws).in('id',ids).in('status',['emitida','paga']);if(error)return;
+ const recibos=[...new Set((data||[]).map(g=>g.recibo).filter(r=>r&&!pdfsBaixados.has(r)))],falta=[];let n=0;
+ for(const r of recibos){pdfsBaixados.add(r);const p=await pdfDoLote(r).catch(()=>null);if(p){const i=n++;setTimeout(()=>salvarPdf(r,p),i*600)}else falta.push(r)}
+ if(n)toast(`PDF da guia baixado (${n} lote${n>1?'s':''}). Também fica no botão PDF de cada guia.`);
+ if(falta.length)toast(`O portal ainda não devolveu o PDF do lote ${falta.join(', ')}: a guia vale pela linha digitável; tente o botão PDF da guia daqui a pouco.`)}
 function acompanhar(recibos,ids=[],pag){const alvo=new Set(recibos),meus=new Set(ids),reenviadas=new Set(),esperas=[10,20,40,80,160,300];let i=0;clearTimeout(acompanhando);
  const passo=async()=>{try{const r=await gnre('consultar');const em=r.resultado.filter(x=>x.status==='emitida'&&!x.teste).length;
   const temp=r.resultado.filter(x=>x.status==='rejeitada'&&meus.has(x.id)&&!reenviadas.has(x.id)&&(x.motivos||[]).length&&(x.motivos||[]).every(m=>/^(404|999)$/.test(String(m.codigo||''))||TEMPORARIA.test(m.descricao||''))).map(x=>x.id);
   const rj=r.resultado.filter(x=>x.status==='rejeitada'&&!temp.includes(x.id)).length;
   if(em||rj)toast([em?`${em} guia(s) emitida(s) e lançada(s) no contas a pagar`:'',rj?`${rj} rejeitada(s): veja o motivo na lista`:''].filter(Boolean).join(' · ')+'.');
   if(temp.length){temp.forEach(id=>reenviadas.add(id));try{const e=await gnre('enviar',{ids:temp,por_lote:1,reenvio:true,pagamento:pag});(e.recibos||[]).forEach(x=>alvo.add(x));i=0;toast(`O portal pediu para reenviar ${temp.length} guia(s): reenviadas automaticamente, uma por lote.`)}catch(e){toast('Reenvio automático não saiu: '+e.message+'. Selecione as guias com falha temporária e reenvie.')}}
+  const minhas=r.resultado.filter(x=>x.status==='emitida'&&meus.has(x.id)).map(x=>x.id);if(minhas.length)await baixarPdfsDe(minhas);
   if(em)await window.Cloud?.reload?.();recarregar();
   if(!temp.length&&!(r.lotes||[]).some(l=>alvo.has(l.recibo)&&(!l.lote?.[0]||['400','401'].includes(String(l.lote[0])))))return}catch{}
   if(i<esperas.length)acompanhando=setTimeout(passo,esperas[i++]*1000);else toast('O Portal GNRE ainda está processando parte das guias. O Jarvis segue consultando sozinho: não reenvie.')};
@@ -218,12 +230,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-df-f
    // O Portal GNRE recebe até 50 guias por lote: um arquivo para cada 50 guias, para enviar um de cada vez.
    const arqs=rs.flatMap(r=>r.arquivos||[{xml:r.xml,guias:r.guias}]),r={guias:rs.reduce((s,x)=>s+(x.guias||0),0),avisos:[...new Set(rs.flatMap(x=>x.avisos||[]))]};arqs.forEach((a,i)=>setTimeout(()=>download(`gnre-lote-${hoje()}${arqs.length>1?`-parte-${i+1}-de-${arqs.length}`:''}.xml`,a.xml,'application/xml'),i*400));
    st.avisosGnre=r.avisos||[];toast(arqs.length>1?`${r.guias} guias em ${arqs.length} arquivos XML (até ${GNRE_MAX_LOTE} guias cada, o limite do portal), conferidos pelas regras de cada UF. Envie cada arquivo em www.gnre.pe.gov.br › Processar lote, no mesmo dia.`:`XML com ${r.guias} guia(s), conferido pelas regras de cada UF. Envie em www.gnre.pe.gov.br › Processar lote, no mesmo dia.`);b.disabled=false;recarregar();return}
-  if(d.dfConsultar!=null){const r=await gnre('consultar');const em=r.resultado.filter(x=>x.status==='emitida'&&!x.teste).length,tst=r.resultado.filter(x=>x.status==='emitida'&&x.teste).length,rj=r.resultado.filter(x=>x.status==='rejeitada').length;toast(em||tst||rj?[em?`${em} emitida(s) e lançada(s) no contas a pagar`:'',tst?`${tst} guia(s) de TESTE emitida(s) (não pagar; as notas voltaram para a fila)`:'',rj?`${rj} rejeitada(s): veja o motivo na lista`:''].filter(Boolean).join(' · ')+'.':'O portal ainda está processando.');if(em)await window.Cloud?.reload?.();recarregar();return}
-  if(d.dfPdf!=null){const {data,error}=await Cloud.client.from('gnre_guias').select('pdf_base64').eq('workspace_id',Cloud.ws).eq('recibo',d.dfPdf).not('pdf_base64','is',null).limit(1);if(error)throw error;let p=data?.[0]?.pdf_base64;
-   // Sem PDF gravado: pede de novo ao portal (o servidor guarda para a próxima vez).
-   if(!p){b.innerHTML='Buscando no portal…';try{p=(await gnre('pdf',{recibo:d.dfPdf}))?.pdf}catch(x){p=null}b.innerHTML=`${icon('download')} PDF`}
-   if(!p){b.disabled=false;const g=st.guias.find(x=>x.recibo===d.dfPdf&&x.linha_digitavel);if(g)try{await navigator.clipboard.writeText(g.linha_digitavel)}catch(x){}return toast(`O portal GNRE não devolveu o PDF deste lote. A guia vale pela linha digitável${g?' (copiada; também está no contas a pagar)':''}; para imprimir, consulte o lote ${d.dfPdf} em www.gnre.pe.gov.br.`)}
-   const bin=Uint8Array.from(atob(p),c=>c.charCodeAt(0));download(`gnre-${d.dfPdf}.pdf`,bin,'application/pdf');b.disabled=false;return}
+  if(d.dfConsultar!=null){const r=await gnre('consultar');const em=r.resultado.filter(x=>x.status==='emitida'&&!x.teste).length,tst=r.resultado.filter(x=>x.status==='emitida'&&x.teste).length,rj=r.resultado.filter(x=>x.status==='rejeitada').length;toast(em||tst||rj?[em?`${em} emitida(s) e lançada(s) no contas a pagar`:'',tst?`${tst} guia(s) de TESTE emitida(s) (não pagar; as notas voltaram para a fila)`:'',rj?`${rj} rejeitada(s): veja o motivo na lista`:''].filter(Boolean).join(' · ')+'.':'O portal ainda está processando.');await baixarPdfsDe(r.resultado.filter(x=>x.status==='emitida').map(x=>x.id));if(em)await window.Cloud?.reload?.();recarregar();return}
+  if(d.dfPdf!=null){b.innerHTML='Buscando o PDF…';const p=await pdfDoLote(d.dfPdf);b.innerHTML=`${icon('download')} PDF`;b.disabled=false;
+   if(!p){const g=st.guias.find(x=>x.recibo===d.dfPdf&&x.linha_digitavel);if(g)try{await navigator.clipboard.writeText(g.linha_digitavel)}catch(x){}return toast(`O portal GNRE não devolveu o PDF deste lote. A guia vale pela linha digitável${g?' (copiada; também está no contas a pagar)':''}; para imprimir, consulte o lote ${d.dfPdf} em www.gnre.pe.gov.br.`)}
+   pdfsBaixados.add(d.dfPdf);salvarPdf(d.dfPdf,p);return}
   if(d.dfEstornar){if(b.dataset.conf!=='1'){b.disabled=false;b.dataset.conf='1';b.textContent=d.emitida?'Confirmar estorno: sai do contas a pagar (não pague a guia antiga)':'Confirmar estorno';b.classList.add('danger');return}
    const r=await gnre('estornar',{id:d.dfEstornar});st.gsel.delete(d.dfEstornar);toast(`Guia estornada: ${r.notas} nota(s) de volta para Sem guia${r.titulo_cancelado?' e o título saiu do contas a pagar. Não pague a guia antiga':''}.`);if(r.titulo_cancelado)await window.Cloud?.reload?.();recarregar();return}
   if(d.dfFcp){const ids=d.dfFcp.split(',').filter(Boolean),r=await gnre('complementar_fcp',{ids});toast(r.guias.length?`${r.guias.length} guia(s) do FCP preparada(s) em rascunho (${money(r.guias.reduce((x,g)=>x+Number(g.total),0))}). Marque e envie ao Portal GNRE.`:'Nada a complementar: essas guias já cobram o FCP ou já têm a guia do FCP.');recarregar();return}
@@ -232,7 +242,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-df-f
   if(d.dfCfg){const r=await gnre('config_uf',{uf:d.dfCfg});modal(`Exigências de ${d.dfCfg} (receita 100102)`,`<pre style="white-space:pre-wrap;font-size:12px">${esc(JSON.stringify(r,null,1))}</pre><div class="modalfoot"><button class="primary" data-action="close">Fechar</button></div>`);b.disabled=false;return}
   if(d.dfLerdia!=null){b.innerHTML='Lendo no Bling…';const r=await integ('difal_sync',{dia:st.dia});toast(`${new Date(st.dia+'T12:00').toLocaleDateString('pt-BR')}: ${r.lidas} nota(s) nova(s) lida(s), ${r.com_difal} com DIFAL${r.completo?'':'. Ainda faltam notas deste dia: clique de novo'}.`);recarregar();return}
   if(d.dfLer!=null){const desde=$('#dfDesde').value;const r=await integ('difal_sync',{desde});toast(`${r.lidas} nota(s) lida(s) · ${r.com_difal} com DIFAL. O restante segue pelo cron.`);recarregar();return}
- }catch(x){b.disabled=false;toast(x.message)}});
+ }catch(x){b.disabled=false;
+  // Certificado recusado no ambiente de teste: o CNPJ costuma estar habilitado no webservice só em produção.
+  const dica=/conex[aã]o segura|certificado/i.test(x.message||'')&&st.diag?.ambiente==='homologacao'?' A GNRE desta empresa está em HOMOLOGAÇÃO (teste). Se o CNPJ foi habilitado no webservice só em produção, troque em DIFAL e GNRE › Configuração › Ambiente da GNRE › Produção.':'';
+  toast(x.message+dica)}});
 document.addEventListener('change',e=>{const x=e.target;
  if(x.matches('[data-df="de"]')){escolherPeriodo(x.value,st.ate||x.value);return}
  if(x.matches('[data-df="ate"]')){escolherPeriodo(st.dia||x.value,x.value);return}
