@@ -29,7 +29,7 @@ import { carimbar, hostsDaInstancia, commitDoBuild } from '../trava-build.mjs';
 const GK = await import('../autoria/variantes.mjs').catch(() => null);
 
 export const SITE_GK = `https://${DOMINIO_GK}`;
-/** Os 2 módulos do Jarvis ERP que o Jarvis Ponto (ponto.js e ponto.html) importa. */
+/** Os 2 módulos do Jarvis ERP Simples que o Jarvis Ponto (ponto.js e ponto.html) importa. */
 export const SIMPLES_PERMITIDOS = Object.freeze(['simples/motor/rep_p.js', 'simples/modulos/pessoas/telas/assinar_p7s.js']);
 /** Os módulos comuns a todos os produtos que ficam fora das pastas do E-Commerce e que as telas dele importam: a conferência
  * de senha vazada (cadastro em cloud.js e troca de senha em seguranca.js; AGENTS.md). Sem ela no build, o import dinâmico
@@ -41,7 +41,7 @@ export const DE_FORA_PERMITIDOS = Object.freeze([...SIMPLES_PERMITIDOS, ...COMUN
 /** Pastas inteiras do E-Commerce. */
 export const PASTAS = Object.freeze(['app', 'vendor', 'brand']);
 /** Bibliotecas de web/vendor que só os outros produtos usam e nunca vão para a instância (a Compra Store é só E-Commerce):
- * a node-forge da assinatura ICP-Brasil do Jarvis ERP. */
+ * a node-forge da assinatura ICP-Brasil do Jarvis ERP Simples. */
 export const VENDOR_FORA = Object.freeze(['vendor/forge.min.js', 'vendor/node-forge-LICENSE.txt']);
 /**
  * A pasta de telas EXCLUSIVAS da instância (docs/INSTANCIAS.md): só existe no repositório das telas do cliente, nunca no
@@ -86,9 +86,11 @@ export function idsDasInstancias(raiz) {
 /**
  * Só do site da GK, nunca das instâncias: o atalho da equipe (web/atalho-equipe.js) pergunta por uma função que só o banco
  * da GK tem (20261124110000_atalho_equipe.sql, "fora" da trilha). O build da instância tira o <script> dele (o app/index.html
- * do repositório das telas vai igual ao da fonte, como com os demo-*.js).
+ * do repositório das telas vai igual ao da fonte, como com os demo-*.js). A entrada nova do E-Commerce (web/entrada-loja.js e
+ * entrada-loja.css, pedido do dono em 25/11/2026) também: a vitrine viva só no site da GK; a instância fica com a entrada de
+ * sempre (o .css não tem <script>: basta não ir no pacote).
  */
-export const SO_DA_GK = Object.freeze(['atalho-equipe.js']);
+export const SO_DA_GK = Object.freeze(['atalho-equipe.js', 'entrada-loja.js', 'entrada-loja.css', 'padrao-loja-gk.js']);
 /** O index.html sem os <script> do que é só do site da GK (SO_DA_GK). */
 export const semSoDaGk = (html) => SO_DA_GK.reduce((h, f) => h.replace(new RegExp(`<script src="${f.replace(/[.]/g, '\\.')}\\?v=\\d+"><\\/script>`, 'g'), ''), html);
 
@@ -148,8 +150,9 @@ export const TROCAS = Object.freeze([
   { arquivo: 'empresa.js', de: ' Compare tudo em jaarvis.com.br/planos.', para: () => '' },
   { arquivo: 'diagnostico.js', de: 'para conferência com a contabilidade. · jaarvis.com.br</footer>', para: (i) => `para conferência com a contabilidade.${i.dominio ? ` · ${i.dominio}` : ''}</footer>` },
   { arquivo: 'features.js', de: 'criar a conta em jaarvis.com.br/app com', para: (i) => (i.dominio ? `criar a conta em ${i.dominio}/app com` : 'criar a conta no endereço do Jarvis da empresa com') },
-  // A Academia é pública e fica no site do Jarvis.
-  { arquivo: 'suporte.js', de: 'href="/academia/ecommerce/', para: () => `href="${SITE_GK}/academia/ecommerce/` },
+  // A Academia fica no site do Jarvis (desde 25/11/2026 fechada: pede a conta do Jarvis da GK; a instância continua
+  // apontando para lá, docs/modulos/academia.md › Instâncias).
+  { arquivo: 'suporte.js', de: 'href="/academia/', para: () => `href="${SITE_GK}/academia/` },
   { arquivo: 'cliente.html', de: '<a href="privacidade.html">', para: (i) => `<a href="${esc(i.privacidade_url || `${SITE_GK}/privacidade.html`)}" target="_blank" rel="noopener">` },
 ]);
 /** "jaarvis.com.br" que pode ficar no build: Academia, privacidade e o registro da autoria. */

@@ -75,7 +75,7 @@ const G={
  ai:['Assistente de IA que responde perguntas sobre os seus dados.','Para perguntas livres.','Escreva a pergunta; a barra da tela Hoje responde as mais comuns na hora.']};
 const nome=id=>(navItems.find(n=>n[0]===id)||[])[2]||id;
 function abrir(id){const g=G[id];if(!g)return toast('Esta tela ainda não tem guia.');
- modal(nome(id),`<div class="guia"><div><span class="guiaico">${icon('spark')}</span><div><small>Para que serve</small><p>${g[0]}</p></div></div><div><span class="guiaico">${icon('calendar')}</span><div><small>Quando usar</small><p>${g[1]}</p></div></div><div><span class="guiaico">${icon('check')}</span><div><small>O que fazer</small><p>${g[2]}</p></div></div></div>
+ modal(nome(id),`<div class="guia"><div><span class="guiaico">${icon('spark')}</span><div><small>Para que serve</small><p>${g[0]}</p></div></div><div><span class="guiaico">${icon('calendar')}</span><div><small>Quando usar</small><p>${g[1]}</p></div></div><div><span class="guiaico">${icon('check')}</span><div><small>O que fazer</small><p>${g[2]}</p></div></div></div>${window.AjudaLoja?.htmlAcademia?.(id)||''}
  <div class="modalfoot"><button data-nav="mapa" data-action="close">Ver todas as telas</button><button class="primary" data-action="close">Entendi</button></div>`)}
 // Mapa do ERP: todas as telas por área, com busca.
 const st={q:''};
@@ -88,7 +88,7 @@ function mapaView(){const q=normalized(st.q),M=(window.ERP?.MODS||[]).filter(m=>
 function bindMapa(){const i=$('#mapaQ');if(!i)return;i.oninput=e=>{st.q=e.target.value;const p=e.target.selectionStart;render();const n=$('#mapaQ');n.focus();n.setSelectionRange(p,p)}}
 addPage('mapa','folder','Mapa do ERP',mapaView,'Todas as telas do Jarvis e para que serve cada uma.','',bindMapa);
 // Botão ? ao lado do título de cada tela.
-const shell1=shell;shell=function(){const r=shell1.apply(this,arguments);const h=document.querySelector('.pagehead h1');if(h&&G[page]&&!h.querySelector('.guiabtn'))h.insertAdjacentHTML('beforeend',`<button class="guiabtn" data-guia="${page}" aria-label="Para que serve esta tela" title="Para que serve esta tela">?</button>`);return r};
+const shell1=shell;shell=function(){const r=shell1.apply(this,arguments);const h=document.querySelector('.pagehead h1');if(h&&G[page]&&!h.querySelector('.guiabtn'))h.insertAdjacentHTML('beforeend',`<button class="guiabtn" data-guia="${page}" aria-label="Para que serve esta tela (F1)" title="Para que serve esta tela (F1)" aria-keyshortcuts="F1">?</button>`);return r};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-guia]');if(b){e.stopPropagation();abrir(b.dataset.guia)}},true);
 window.Guia={abrir,texto:id=>G[id]||null};
 })();

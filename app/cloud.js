@@ -371,7 +371,7 @@ const renderSignedIn=render;
 render=function(){if(!Cloud.ws){if(!Cloud.session)loginView();return}renderSignedIn()};
 
 let started=false;
-sb.auth.onAuthStateChange((event,session)=>{
+sb.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){try{for(const k of Object.keys(sessionStorage))if(k.startsWith('jarvis:ordem:'))sessionStorage.removeItem(k)}catch{}}
  if(event==='INITIAL_SESSION'){if(started&&Cloud.session?.user?.id===session?.user?.id)return;started=true;start(session);return}
  if(event==='SIGNED_IN'&&(!Cloud.session||Cloud.session.user.id!==session.user.id)){start(session);return}
  if(event==='SIGNED_OUT'){limparCache();start(null);return}

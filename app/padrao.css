@@ -1,0 +1,162 @@
+/* © 2026 GK Soluções Empresariais LTDA (CNPJ 60.180.675/0001-91) · Todos os direitos reservados. Veja LICENSE e AUTORIA.md. */
+/* O "padrão de qualidade Jarvis" no Jarvis E-Commerce (pedido do dono em 26/11/2026, com o Jarvis Reforma como
+   referência; diário docs/modulos/ecommerce-padrao.md). Carregado por último: a lateral em seções (Favoritos, Mais usados,
+   a busca de telas e o rodapé fixo), o "O que fazer agora" do Resumo, o esqueleto, o estado vazio com convite, as
+   tabelas ordenáveis e paginadas, a ajuda com a Academia, a faixa de avisos da Central e a acessibilidade. Tudo sob
+   body.padrao (a classe que web/padrao-loja.js põe). As cores do E-Commerce continuam as de fiori.css (--ec-cor). */
+body.padrao{--pd-azul:#6ea8ff;--pd-verde:var(--green);--pd-ouro:var(--gold);--pd-roxo:rgb(var(--ar));--pd-cinza:var(--muted);--pd-raio:10px}
+body.padrao.light{--pd-azul:#2f6fd6}
+
+/* ───── Lateral: a busca, o menu que rola e o rodapé fixo ───── */
+body.fiori.padrao .erp .side,body.padrao .erp .side{overflow:hidden;display:flex;flex-direction:column}
+body.padrao .erp .side .menu{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 -6px;padding:2px 6px 10px}
+body.padrao .side-busca{display:flex;align-items:center;gap:8px;width:100%;margin:2px 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--pd-raio);background:var(--panel2);color:var(--muted);font-size:13px;text-align:left;flex-shrink:0}
+body.padrao .side-busca span{flex:1}
+body.padrao .side-busca kbd{font-size:10.5px;padding:1px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--muted)}
+body.padrao .side-busca:hover{color:var(--text);border-color:color-mix(in srgb,var(--ec-cor,#f8a13f) 45%,var(--line))}
+
+/* Seções da sanfona: o ícone na cor suave da seção, o nome e, fechada, o resumo e o selo do que pede atenção. */
+body.padrao .msecao{margin-top:8px}
+body.padrao .erp .menu button.msec-cab{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px;border-radius:var(--pd-raio);color:var(--text);font-weight:600;font-size:13px;background:transparent}
+body.padrao .erp .menu button.msec-cab:hover{background:var(--f-hover,var(--panel2))}
+body.padrao .erp .menu .msec-ic{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;flex:none;color:var(--pd-c);background:color-mix(in srgb,var(--pd-c) 15%,transparent)}
+body.padrao .msec-ic .icon{width:15px!important;height:15px!important;color:inherit!important}
+body.padrao .msecao.t-azul{--pd-c:var(--pd-azul)}body.padrao .msecao.t-verde{--pd-c:var(--pd-verde)}body.padrao .msecao.t-ouro{--pd-c:var(--pd-ouro)}body.padrao .msecao.t-roxo{--pd-c:var(--pd-roxo)}body.padrao .msecao.t-cinza{--pd-c:var(--pd-cinza)}
+body.padrao .erp .menu .msec-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+body.padrao .erp .menu .msec-txt span{flex:none}
+body.padrao .erp .menu .msec-tit{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.padrao .erp .menu .msec-res{display:none;text-align:left;font-size:11px;font-weight:400;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.padrao .erp .menu .msecao.fechada .msec-res{display:block}
+body.padrao .msec-selo{display:none;font-style:normal;font-size:10.5px;min-width:20px;padding:1px 6px;border-radius:999px;text-align:center;background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red)}
+body.padrao .msecao.fechada .msec-selo{display:inline-block}
+body.padrao .msec-cab>.icon:last-child{width:13px;height:13px;opacity:.55;transition:transform .15s;transform:rotate(90deg)}
+body.padrao .msecao.fechada .msec-cab>.icon:last-child{transform:none}
+body.padrao .msec-lista{padding:2px 0 0}
+@media(min-width:761px){body.padrao .erp aside.side{width:auto}}
+@media(min-width:1181px){body.fiori.padrao .erp{grid-template-columns:268px minmax(0,1fr)}}
+@media(min-width:761px) and (max-width:1180px){body.fiori.padrao .erp{grid-template-columns:244px minmax(0,1fr)}}
+
+/* Itens com a estrela do favorito (aparece ao passar o mouse, no foco e sempre quando é favorito). */
+body.padrao .mlinha{position:relative;display:flex;align-items:center}
+body.padrao .mlinha>button[data-nav]{flex:1;min-width:0;padding-right:26px!important}
+body.padrao .erp .menu button.mfav{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:24px;height:24px;padding:0;display:inline-grid;place-items:center;border-radius:6px;opacity:0;color:var(--muted);background:transparent;transition:opacity .12s}
+body.padrao .mfav .icon{width:13px!important;height:13px!important;display:inline-block!important}
+body.padrao .mlinha:hover .mfav,body.padrao .mfav:focus-visible,body.padrao .mlinha.fav .mfav{opacity:1}
+body.padrao .mlinha.fav .mfav{color:var(--gold)}
+body.padrao .mlinha.fav .mfav .icon{fill:currentColor}
+body.padrao .mlinha:has(.navcount) .mfav{right:34px}
+body.padrao .erp .menu button.mfav:hover{background:var(--f-active,var(--panel2));color:var(--gold)}
+
+/* Favoritos e Mais usados por você: no topo, cada tela com o módulo embaixo do nome. */
+body.padrao .mbloco{margin:10px 0 2px;padding:6px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--panel2) 70%,transparent)}
+body.padrao .mbloco-rot{display:flex;align-items:center;gap:6px;padding:2px 6px 4px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+body.padrao .mbloco-rot .icon{width:12px;height:12px}
+body.padrao .mfavs .mbloco-rot .icon{color:var(--gold);fill:currentColor}
+body.padrao .erp .menu button.mrapido{padding:6px 8px;font-size:13px}
+body.padrao .erp .menu button.mrapido span{display:flex;flex-direction:column;line-height:1.2}
+body.padrao .mrapido small{font-size:10.5px;color:var(--muted);font-weight:400}
+body.padrao .erp .menu button.mrapido.active{background:var(--f-active,rgb(var(--ar) / 12%));color:var(--text);box-shadow:inset 3px 0 var(--ec-cor,#f8a13f)}
+
+/* Rodapé fixo: Academia, Ajuda e suporte, Parâmetros e o aviso de direitos. */
+body.padrao .side-rodape{flex-shrink:0;border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
+body.padrao .side-rod-nav{display:flex;flex-direction:column;gap:1px}
+body.padrao .erp .side .side-rod-item{display:flex;align-items:center;gap:10px;width:100%;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:13px;text-decoration:none;text-align:left}
+body.padrao .erp .side .side-rod-item:hover{background:var(--f-hover,var(--panel2));color:var(--text)}
+body.padrao .side-rod-item .icon{width:16px;height:16px}
+body.padrao .erp .side .side-autoria{margin:6px 0 0;padding:4px 8px 0}
+
+/* ───── O que fazer agora (Resumo) ───── */
+body.padrao .agora{margin:0 0 18px;padding:18px 20px}
+body.padrao .agora-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+body.padrao .agora-cab h2{margin:0;font-size:16px}
+body.padrao .agora-cab p{margin:2px 0 0}
+body.padrao .agora-l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body.padrao .agora-i{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);border-left:3px solid var(--pd-t)}
+body.padrao .agora-i.t-bad{--pd-t:var(--red)}body.padrao .agora-i.t-warn{--pd-t:var(--gold)}body.padrao .agora-i.t-info{--pd-t:var(--pd-azul)}
+body.padrao .agora-ic{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;flex:none;color:var(--pd-t);background:color-mix(in srgb,var(--pd-t) 14%,transparent)}
+body.padrao .agora-ic .icon{width:16px;height:16px}
+body.padrao .agora-n{font-size:20px;font-weight:700;min-width:26px;text-align:center;font-variant-numeric:tabular-nums;color:var(--text)}
+body.padrao .agora-txt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+body.padrao .agora-txt strong{font-size:13px;font-weight:600}
+body.padrao .agora-txt small{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.padrao .agora-i button{flex:none;white-space:nowrap}
+body.padrao .agora-i button .icon{width:13px;height:13px}
+body.padrao .agora-vazio{display:flex;gap:12px;align-items:center;padding:6px 2px}
+body.padrao .agora-vazio>span{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--green);background:color-mix(in srgb,var(--green) 15%,transparent)}
+body.padrao .linklike{border:0;background:none;padding:0;color:var(--accent,#6ea8ff);text-decoration:underline;cursor:pointer;font:inherit}
+body.padrao .agora-mais{margin:8px 0 0}
+
+/* ───── Entrada em cascata ao abrir a tela ───── */
+@keyframes pdEntra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+body.padrao #view.pd-entra>*{animation:pdEntra .32s cubic-bezier(.2,.8,.2,1) both}
+body.padrao #view.pd-entra>*:nth-child(2){animation-delay:.04s}body.padrao #view.pd-entra>*:nth-child(3){animation-delay:.08s}body.padrao #view.pd-entra>*:nth-child(4){animation-delay:.12s}body.padrao #view.pd-entra>*:nth-child(n+5){animation-delay:.16s}
+
+/* ───── Esqueleto ───── */
+@keyframes pdBrilho{from{background-position:-200% 0}to{background-position:200% 0}}
+body.padrao .pd-esq{display:block;padding:14px;text-align:left}
+body.padrao .pd-esq i{display:block;border-radius:8px;background:linear-gradient(90deg,var(--panel2) 25%,color-mix(in srgb,var(--text) 8%,var(--panel2)) 50%,var(--panel2) 75%);background-size:200% 100%;animation:pdBrilho 1.3s linear infinite}
+body.padrao .pd-esq-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+body.padrao .pd-esq-kpis i{height:92px;border-radius:14px}
+body.padrao .pd-esq-l{display:flex;flex-direction:column;gap:10px}
+body.padrao .pd-esq-l i{height:14px}
+body.padrao .pd-esq-l i:nth-child(3n+1){width:92%}body.padrao .pd-esq-l i:nth-child(3n+2){width:76%}body.padrao .pd-esq-l i:nth-child(3n){width:58%}
+.pd-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ───── Estado vazio com convite ───── */
+body.padrao .pd-vazio{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:26px 16px}
+body.padrao .pd-vazio-ic{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:50%;color:var(--muted);background:var(--panel2);border:1px solid var(--line)}
+body.padrao .pd-vazio-ic.ok{color:var(--green);background:color-mix(in srgb,var(--green) 12%,transparent);border-color:transparent}
+body.padrao .pd-vazio-ic .icon{width:19px;height:19px}
+body.padrao .pd-vazio-acao{display:block;margin-top:4px}
+
+/* ───── Tabelas: ordenação e paginação ───── */
+body.padrao th.pd-ord{cursor:pointer;user-select:none;white-space:nowrap}
+body.padrao th.pd-ord:hover{color:var(--text)}
+body.padrao th.pd-ord::after{content:'';display:inline-block;width:0;height:0;margin-left:6px;vertical-align:middle;border:4px solid transparent;opacity:0}
+body.padrao th.pd-ord:hover::after{opacity:.4;border-top-color:currentColor;border-bottom:0}
+body.padrao th.pd-ord[aria-sort=ascending]::after{opacity:1;border-bottom:5px solid var(--ec-cor,#f8a13f);border-top:0}
+body.padrao th.pd-ord[aria-sort=descending]::after{opacity:1;border-top:5px solid var(--ec-cor,#f8a13f);border-bottom:0}
+body.padrao #view tr.pd-fora{display:none}
+body.exp-tudo #view tr.pd-fora,body.exp-imprimindo #view tr.pd-fora{display:revert!important}
+body.exp-imprimindo .pd-pager,body.exp-imprimindo .pd-avisos{display:none!important}
+body.padrao .pd-pager{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:8px 0 2px;font-size:12.5px;color:var(--muted)}
+body.padrao .pd-pager button{min-width:30px}
+body.padrao .pd-pager button[disabled]{opacity:.4;cursor:default}
+
+/* ───── Ajuda: o capítulo da Academia ───── */
+body.padrao .pd-academia{margin-top:14px}
+body.padrao .pd-acad-link{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--ec-cor,#f8a13f) 7%,var(--panel2));color:var(--text);text-decoration:none}
+body.padrao .pd-acad-link:hover{border-color:color-mix(in srgb,var(--ec-cor,#f8a13f) 50%,var(--line))}
+body.padrao .pd-acad-link span:last-child{display:flex;flex-direction:column}
+body.padrao .pd-acad-link small{color:var(--muted)}
+body.padrao .pd-acad-n{flex:none;font-size:11px;font-weight:700;padding:4px 8px;border-radius:8px;background:color-mix(in srgb,var(--ec-cor,#f8a13f) 20%,transparent);color:var(--text)}
+body.padrao .pd-acad-n .icon{width:16px;height:16px}
+body.padrao .pd-atalhos{margin:10px 0 0;font-size:12px;color:var(--muted)}
+body.padrao .pd-atalhos kbd{font-size:11px;padding:0 5px;border:1px solid var(--line);border-radius:5px;background:var(--panel2)}
+
+/* ───── Avisos da equipe Jarvis (Central) ───── */
+body.padrao .pd-avisos{display:flex;flex-direction:column}
+body.padrao .pd-aviso{display:flex;align-items:center;gap:8px;padding:7px 16px;font-size:13px;line-height:1.35;background:#e8f1ff;color:#0b2a55;border-bottom:1px solid rgba(0,0,0,.12)}
+body.padrao .pd-aviso span{flex:1}
+body.padrao .pd-aviso-atencao{background:#fff4d6;color:#4a3500}
+body.padrao .pd-aviso-urgente{background:#ffe1e1;color:#5c0b0b}
+body.padrao .pd-aviso-x{border:0;background:transparent;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:0 4px}
+
+/* ───── Acessibilidade ───── */
+body.padrao .pd-pular{position:fixed;left:12px;top:-60px;z-index:100;padding:8px 14px;border-radius:8px;background:var(--panel);color:var(--text);border:2px solid var(--ec-foco,#f8a13f);text-decoration:none;font-weight:600}
+body.padrao .pd-pular:focus{top:12px}
+body.padrao :is(button,a,[tabindex],input,select,textarea,th.pd-ord):focus-visible{outline:2px solid var(--ec-foco,#f8a13f);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){body.padrao *,body.padrao *::before,body.padrao *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* ───── Celular ───── */
+@media (max-width:760px){
+ body.padrao .agora{padding:14px}
+ body.padrao .agora-l{grid-template-columns:1fr}
+ body.padrao .agora-i{flex-wrap:wrap}
+ body.padrao .agora-i button{margin-left:auto}
+ body.padrao .agora-txt small{white-space:normal}
+ body.padrao .pd-esq-kpis{grid-template-columns:1fr 1fr}
+ body.padrao .mfav{opacity:1}
+ body.padrao .pd-pager{justify-content:center}
+}
+@media print{body.padrao .pd-pular,body.padrao .pd-avisos{display:none!important}}

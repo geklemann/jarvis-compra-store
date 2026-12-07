@@ -132,5 +132,5 @@ document.addEventListener('click',e=>{const tr=e.target.closest('tr[data-pg-nota
   case'baixar-lote':pagar([...ui.sel]);break;
   case'exportar':download(`Jarvis_contas_a_pagar_${month}.csv`,csv([['vencimento','fornecedor','documento','descricao','parcela','categoria','centro_custo','valor','juros','desconto','pago','pago_em','conta','situacao','origem'],...lista().map(t=>[t.vencimento,t.fornecedor||'',t.fornecedorDoc||'',t.descricao||'',t.parcelas>1?`${t.parcela}/${t.parcelas}`:'',t.categoria||'',t.centroCusto||'',t.valor,t.juros||0,t.desconto||0,t.valorPago||0,t.pagoEm||'',t.conta||'',situacao(t),t.origem])]));break}
 });
-window.Financeiro={saldo,situacao,selecionados:()=>[...ui.sel]};
+window.Financeiro={saldo,situacao,filtrar:f=>{ui.filtro=f||'abertos';ui.busca=''},selecionados:()=>[...ui.sel]};
 })();

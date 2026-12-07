@@ -1,6 +1,6 @@
 // © 2026 GK Soluções Empresariais LTDA (CNPJ 60.180.675/0001-91) · Todos os direitos reservados. Veja LICENSE e AUTORIA.md.
 // Motor do REP-P do Jarvis (registrador eletrônico de ponto por programa, Portaria MTP 671/2021, arts. 74 a 96). PURO:
-// sem DOM e sem rede, igual no navegador (Jarvis ERP e Jarvis E-Commerce) e no Node (testes).
+// sem DOM e sem rede, igual no navegador (Jarvis ERP Simples e Jarvis E-Commerce) e no Node (testes).
 // • AFD (Arquivo-Fonte de Dados, Anexo V): cabeçalho (tipo 1), empresa (2), ajuste do relógio (4), empregado (5),
 //   eventos sensíveis (6), marcação do REP-P (7, com o SHA-256 encadeado) e trailer (9); CRC-16 nos registros que têm
 //   o campo; conferência do arquivo (tamanhos, CRC, cadeia, NSR e trailer).

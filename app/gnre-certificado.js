@@ -3,7 +3,7 @@
 // O quadro "Certificado digital da empresa" (Parâmetros › Certificado digital e Fiscal › DIFAL e GNRE › Configuração).
 // Pedido do dono em 19/11/2026: importar o certificado na própria tela e o Jarvis configurar tudo; o e-CNPJ A1 é UM só
 // e serve a tudo o que a lei pede o certificado: as guias da GNRE, a emissão das notas pela Focus NFe (e as notas de
-// compra da SEFAZ, pela mesma cópia da Focus) e a captura de documentos do Jarvis ERP/Escritório ligado. A lista "Onde
+// compra da SEFAZ, pela mesma cópia da Focus) e a captura de documentos do Jarvis ERP Simples/Escritório ligado. A lista "Onde
 // é usado" mostra a situação de cada um (o servidor manda em usos). Mais o ambiente da GNRE (homologação ou produção).
 // O arquivo .pfx/.p12 e a senha vão direto para a função gnre do servidor (ação certificado_instalar), que abre o
 // certificado, confere a senha, a validade e o CNPJ do emitente e grava os dois no cofre do banco (Supabase Vault); com a

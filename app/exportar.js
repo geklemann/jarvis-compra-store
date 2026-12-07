@@ -55,7 +55,9 @@ function folhaDeTabela(XLSX,t){const ws={},merges=[];let r=0,cmax=0;const ocup={
  ws['!cols']=larg.map(w=>({wch:w||10}));return ws}
 function nomeAba(nome,usados){let n=nome.replace(/[\[\]:*?\/\\]/g,' ').replace(/\s+/g,' ').trim().slice(0,31)||'Tabela';let k=2,b=n;while(usados.has(n.toLowerCase())){const suf=' ('+k++ +')';n=b.slice(0,31-suf.length)+suf}usados.add(n.toLowerCase());return n}
 
-function excel(){const XLSX=window.XLSX;if(!XLSX){aviso('A biblioteca do Excel não carregou. Recarregue a página e tente de novo.');return}
+// As linhas fora da página da tabela (paginação do padrao-loja.js) também vão para o Excel.
+function excel(){document.body.classList.add('exp-tudo');try{return excel0()}finally{document.body.classList.remove('exp-tudo')}}
+function excel0(){const XLSX=window.XLSX;if(!XLSX){aviso('A biblioteca do Excel não carregou. Recarregue a página e tente de novo.');return}
  const view=document.getElementById('view')||document.querySelector('.content')||document.body;
  const wb=XLSX.utils.book_new(),usados=new Set();wb.Props={Title:tituloTela(),Author:'Jarvis',Company:empresa(),CreatedDate:new Date()};
  const tabs=[...view.querySelectorAll('table')].filter(t=>visivel(t)&&t.rows.length>1&&!t.closest('[aria-hidden="true"],.mgtip-pop'));
