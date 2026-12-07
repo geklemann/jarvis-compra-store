@@ -48,11 +48,21 @@ function realizado(m){const r={},R=c=>r[c]||(r[c]={vendas:0,recebido:0,margem:nu
 function metasDoMes(m){const l=(st.lista||[]).filter(x=>x.mes===m),leg=Number(db.gerencial?.metas?.[m]||0);
  return l.some(x=>x.canal===''&&x.indicador==='vendas')||!leg?l:[...l,{mes:m,canal:'',indicador:'vendas',valor:leg,legado:true}]}
 /** Valor da meta (ou null). A de vendas da empresa cai na meta antiga da Visão geral quando não há na tabela. */
-function valor(m,canal,ind){const x=metasDoMes(m).find(x=>x.canal===canal&&x.indicador===ind);if(x)return Number(x.valor);return canal===''&&ind==='vendas'&&db.gerencial?.metas?.padrao?Number(db.gerencial.metas.padrao):null}
+function valor(m,canal,ind){const x=metasDoMes(m).find(x=>x.canal===canal&&x.indicador===ind);if(x)return Number(x.valor);
+ // Sem meta da empresa toda, mas com metas por canal (vendas/recebido): a da empresa é a soma dos canais.
+ if(canal===''&&ind!=='margem'){const c=metasDoMes(m).filter(x=>x.canal!==''&&x.indicador===ind);if(c.length)return c.reduce((a,x)=>a+Number(x.valor||0),0)}
+ return canal===''&&ind==='vendas'&&db.gerencial?.metas?.padrao?Number(db.gerencial.metas.padrao):null}
+/** Metas em R$ (vendas, recebido) definidas só por canal: viram uma meta da empresa toda = soma dos canais, comparada
+ *  com o realizado (e a projeção) só desses canais. Assim o painel inicial mostra a meta mesmo sem a meta geral. */
+function somaCanais(metas){const out=[];for(const ind of ORDEM){if(ind==='margem'||metas.some(x=>x.canal===''&&x.indicador===ind))continue;
+  const c=metas.filter(x=>x.canal!==''&&x.indicador===ind&&Number(x.valor)>0);if(c.length)out.push({ind,canais:c.map(x=>x.canal),meta:c.reduce((a,x)=>a+Number(x.valor),0)})}
+ return out}
 function avaliacoes(m=mesTela(),agora=new Date()){const metas=metasDoMes(m),real=realizado(m),frac=fracao(m,agora),dias=diasDoMes(m);
  const P=frac>0&&frac<1?window.VendasProjecao?.(m,agora.toLocaleDateString('sv-SE')):null;
  return metas.map(x=>{const rr=real[x.canal]||{},pj=x.indicador==='vendas'&&P&&!P.fechado?(x.canal===''?P.proj:P.porCanal?.[x.canal]??null):null;
   return {...avaliar({ind:x.indicador,meta:Number(x.valor),real:x.indicador==='margem'?rr.margem:(rr[x.indicador]||0),frac,dias,base:rr.baseMargem,proj:pj}),canal:x.canal}})
+  .concat(somaCanais(metas).map(s=>{const rl=s.canais.reduce((a,c)=>a+(real[c]?.[s.ind]||0),0),pc=s.ind==='vendas'&&P&&!P.fechado?s.canais.map(c=>P.porCanal?.[c]):null,pj=pc&&pc.every(v=>v!=null)?pc.reduce((a,v)=>a+v,0):null;
+   return {...avaliar({ind:s.ind,meta:s.meta,real:rl,frac,dias,proj:pj}),canal:'',somaCanais:s.canais}}))
   .sort((a,b)=>ordemCanal(a.canal,b.canal)||ORDEM.indexOf(a.ind)-ORDEM.indexOf(b.ind))}
 const ordemCanal=(a,b)=>a===b?0:a===''?-1:b===''?1:a.localeCompare(b);
 
@@ -94,7 +104,7 @@ function view(){if(!st.lista||st.ws!==(window.Cloud?.ws||null)){carregar();retur
   <span class="caption">${frac>=1?'mês encerrado':frac===0?'mês ainda não começou':`${(frac*100).toFixed(0)}% do mês decorrido (proporcional aos dias)`}</span>
   ${podeEditar()?`<button class="primary small" data-meta="editar">${icon('alvo')} ${av.length?'Ajustar metas':'Definir metas'}</button>`:''}</div>
  ${!av.length?`<div class="card empty"><p><strong>Nenhuma meta para ${esc(nomeMes(m))}.</strong></p><p class="caption">Defina quanto quer vender, a margem de contribuição e quanto precisa receber — para a empresa toda e para cada canal. O Jarvis mostra todo dia se o mês está no ritmo e avisa quando descolar.</p>${podeEditar()?`<button class="primary" data-meta="editar">${icon('alvo')} Definir metas do mês</button>`:''}</div>`:`
- ${tot.length?`<div class="grid ${tot.length>=3?'three':'two'}">${tot.map(a=>{const [t,tom]=rot(a,fe);return `<div class="card kpi metakpi"><span class="kpil">${IND[a.ind].t} · empresa toda</span><span class="kpiv">${fmt(a.ind,a.real)}</span><span class="kpis">meta ${fmt(a.ind,a.meta)} <span class="badge ${tom}">${t}</span></span>${barra(a)}<span class="caption">${linhaInfo(a,fe)}</span></div>`}).join('')}</div>`:''}
+ ${tot.length?`<div class="grid ${tot.length>=3?'three':'two'}">${tot.map(a=>{const [t,tom]=rot(a,fe);return `<div class="card kpi metakpi"><span class="kpil">${IND[a.ind].t} · ${a.somaCanais?'soma dos canais':'empresa toda'}</span><span class="kpiv">${fmt(a.ind,a.real)}</span><span class="kpis">meta ${fmt(a.ind,a.meta)} <span class="badge ${tom}">${t}</span></span>${barra(a)}<span class="caption">${linhaInfo(a,fe)}</span></div>`}).join('')}</div>`:''}
  ${can.length?`<div class="tablebox"><div class="tabletop"><h2>Por canal</h2><span class="caption">${fe?'barra = realizado · traço = meta':'barra = realizado · traço escuro = onde deveria estar hoje · traço claro = meta'}</span></div><div class="tablewrap"><table><thead><tr><th>Canal</th><th>Indicador</th><th class="num">Realizado</th><th class="num">Meta</th><th style="min-width:180px">Andamento</th><th>Situação</th></tr></thead><tbody>
   ${can.map(a=>{const [t,tom]=rot(a,fe);return `<tr><td><strong>${esc(a.canal)}</strong></td><td>${IND[a.ind].t}</td><td class="num">${fmt(a.ind,a.real)}</td><td class="num">${fmt(a.ind,a.meta)}</td><td>${barra(a)}<span class="caption">${linhaInfo(a,fe)}</span></td><td><span class="badge ${tom}">${t}</span></td></tr>`}).join('')}</tbody></table></div></div>`:''}
  <p class="caption">${ORDEM.map(k=>`<strong>${IND[k].t}</strong>: ${IND[k].d}`).join(' · ')}.</p>`}`}

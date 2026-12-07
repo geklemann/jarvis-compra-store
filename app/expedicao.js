@@ -41,7 +41,7 @@ async function confirmar(b){const m=document.querySelector('.modalback'),sku=$('
 
 // ─────────── Etiquetas de envio ───────────
 const sel=new Set();
-function pedidosDia(data,canal){return db.orders.filter(o=>o.date===data&&(!canal||o.platform===canal))}
+function pedidosDia(data,canal){const canc=o=>window.Parametros?.cancelado?window.Parametros.cancelado(o):false;return db.orders.filter(o=>o.date===data&&(!canal||o.platform===canal)&&!canc(o))}
 function blocoEtiquetas(data,canal){if(!podeEtiqueta())return '';const l=pedidosDia(data,canal).sort((a,b)=>String(a.external?.bling_numero||a.id).localeCompare(String(b.external?.bling_numero||b.id),undefined,{numeric:true}));
  const comB=l.filter(o=>o.external?.bling_id);for(const id of [...sel])if(!comB.some(o=>String(o.external.bling_id)===id))sel.delete(id);
  return `<div class="tablebox"><div class="tabletop"><div><h2>Etiquetas de envio</h2><p class="caption">As etiquetas vêm do Bling (Mercado Envios, Shopee Xpress, Correios…). Marque os pedidos e gere um PDF único para imprimir de uma vez.</p></div>
