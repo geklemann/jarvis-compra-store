@@ -32,7 +32,9 @@ function tabelas(){
   t.classList.add('cartoes');t.dataset.cartaoFeito=String(t.rows.length);
  }
 }
-let tm=0;const agendar=()=>{clearTimeout(tm);tm=setTimeout(()=>{try{tabelas();caber()}catch{}},140)};
+// Antes da próxima pintura (e não 140 ms depois): senão, a cada redesenho (marcar uma caixa), a tabela aparecia
+// folgada e os números grandes no tamanho cheio, e logo depois encolhiam — a tela "crescia e voltava".
+let pend=false;const agendar=()=>{if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;try{tabelas();caber()}catch{}})};
 new MutationObserver(agendar).observe(document.documentElement,{childList:true,subtree:true});
 addEventListener('resize',agendar);
 try{document.fonts.ready.then(agendar)}catch{} // a fonte da marca chega depois e alarga o texto

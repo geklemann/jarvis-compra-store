@@ -39,17 +39,17 @@ const C=tipo=>(db.cadastros||(db.cadastros=[])).filter(c=>c.tipo===tipo);
 // ═════════════════ Estrutura ═════════════════
 const MODS=[
  {id:'ini',ic:'home',t:'Início',grupos:[['Início',['resumo','pending']]]},
- {id:'atd',ic:'headset',t:'Atendimento',grupos:[['Atendimento',['atendimento']],['Pós-venda',['devolucoes']],['Satisfação do cliente',['cx']]]},
- {id:'ven',ic:'link',t:'Vendas',grupos:[['Acompanhar',['dashboard','metas']],['Vender',['vendadireta','b2b']],['Produtos e regiões',['produtos','estados','clientes']],['Faturamento e repasses',['faturamento','reconcile','closing']]]},
- {id:'est',ic:'box',t:'Estoque',grupos:[['Estoque',['estoque','estcompras','estparado','pedcompra','sazonal','travaestoque']],['Operação',['chegada','movestoque','inventario','separacao','conferencia']]]},
- {id:'imp',ic:'ship',t:'Importações',grupos:[['Acompanhar',['importacoes']],['Cadastro',['impitens']],['Financeiro',['imppag']]]},
+ {id:'atd',ic:'headset',t:'Atendimento',grupos:[['Central de atendimento',['atendimento']],['Pós-venda',['devolucoes']],['Satisfação do cliente',['cx']]]},
+ {id:'ven',ic:'link',t:'Vendas',grupos:[['Desempenho',['dashboard','metas']],['Vendas diretas e B2B',['vendadireta','b2b']],['Produtos e regiões',['produtos','estados','clientes']],['Faturamento e repasses',['faturamento','reconcile','closing']]]},
+ {id:'est',ic:'box',t:'Estoque',grupos:[['Posição e reposição',['estoque','estcompras','estparado','pedcompra','sazonal','travaestoque']],['Operação do galpão',['chegada','movestoque','inventario','separacao','conferencia']]]},
+ {id:'imp',ic:'ship',t:'Importações',grupos:[['Processos',['importacoes']],['Itens importados',['impitens']],['Financeiro',['imppag']]]},
  {id:'fin',ic:'wallet',t:'Financeiro',grupos:[['A pagar',['pagar','compras','fixas']],['A receber',['receber']],['Bancos',['tesouraria','concbanco','sispag']],['Caixa',['fluxo','agenda']]]},
- {id:'orc',ic:'target',t:'Orçamento',grupos:[['Planejar',['orcvisao','orcpremissas','orcreceitas','orcdespesas','orcpessoal','orcinvest']],['Resultado',['orcdre','orccaixa','orcamento']]]},
- {id:'fis',ic:'receipt',t:'Fiscal',grupos:[['Notas fiscais',['nfemitir','nfnotas','nfdevolucao','nfrecebidas']],['Tributos',['difal']],['Regras',['parametros','nfconfig']]]},
- {id:'crm',ic:'heart',t:'CRM',grupos:[['Clientes',['crm','crmclientes']],['Vender mais',['crmacoes','crmfases','crmreguas']],['Produtos e regiões',['crmprodutos','crmgeo']]]},
+ {id:'orc',ic:'target',t:'Orçamento',grupos:[['Planejar',['orcvisao','orcpremissas','orcreceitas','orcdespesas','orcpessoal','orcinvest']],['Acompanhamento',['orcdre','orccaixa','orcamento']]]},
+ {id:'fis',ic:'receipt',t:'Fiscal',grupos:[['Notas fiscais',['nfemitir','nfnotas','nfdevolucao','nfrecebidas']],['Tributos',['difal']],['Configuração fiscal',['parametros','nfconfig']]]},
+ {id:'crm',ic:'heart',t:'CRM',grupos:[['Clientes',['crm','crmclientes']],['Relacionamento',['crmacoes','crmfases','crmreguas']],['Produtos e regiões',['crmprodutos','crmgeo']]]},
  {id:'cad',ic:'folder',t:'Cadastros',grupos:[['Parceiros',['fornecedores']],['Financeiro',['cadcontas','categorias','centros']],['Produtos',['catalogo']],['Vendas',['canais']],['Empresa',['dadosempresa','privacidade']]]},
  {id:'res',ic:'chart',t:'Resultado',grupos:[['Análises',['rentabilidade']],['Contabilidade',['contabauto','fechcontab','contabil','planocontas']]]},
- {id:'pre',ic:'tag',t:'Preços e margem',grupos:[['Montar o preço',['custoproduto','regrasvenda','formacao','margem']],['Agir',['promocao','concorrencia','anuncios']]]},
+ {id:'pre',ic:'tag',t:'Preços e margem',grupos:[['Custos e margem',['custoproduto','regrasvenda','formacao','margem']],['Promoções e mercado',['promocao','concorrencia','anuncios']]]},
  {id:'pes',ic:'wallet',t:'Folha',grupos:[['Painel',['folhapainel']],['Cadastros',['pscolab','psprolabore']],['Folha de pagamento',['folha','psferias','psresc','psesocial']],['Ponto',['ponto']]]},
 {id:'rel',ic:'print',t:'Relatórios',grupos:[['Relatórios',['relfin','reports','diagnostico','alertasrel','cancelados','relshopee','saldosreceber']]]}];
 // Seções da lateral (padrão de qualidade Jarvis, pedido do dono em 26/11/2026, com o Jarvis Reforma como referência):
@@ -150,7 +150,7 @@ shell=function(){grpGeracao++;ordenarMenus();if(crmCobre(page))page=DUP_CRM[page
  const emp=esc(window.Marca?.nome?.()||window.Cloud?.wsName||'Minha empresa');
  const modHTML=m=>{const e=estrutura(m,telaExiste),ids=e.ids,unico=ids.length===1&&!m.plataformas,ativo=m.id===M.id,aberto=(menuSel??M.id)===m.id,cab=e.grupos.length>1,mb=modBloq(m);
    if(unico)return `<button class="mhead ${page===ids[0]?'active':''}${telaBloq(ids[0])?' bloqueado':''}"${telaBloq(ids[0])?' title="Sem acesso — peça ao administrador"':''} data-nav="${ids[0]}">${ico(m.ic,20)}<span>${m.t}</span>${telaBloq(ids[0])?`<i class="navlock" aria-label="sem acesso">${ico('lock',14)}</i>`:''}</button>`;
-   return `<div class="mgroup ${aberto?'open':''} ${ativo?'cur':''}"><button class="mhead${mb?' bloqueado':''}"${mb?' title="Sem acesso — peça ao administrador"':''} data-mtoggle="${m.id}" aria-expanded="${aberto}">${ico(m.ic,20)}<span>${m.t}</span>${mb?`<i class="navlock" aria-label="sem acesso">${ico('lock',14)}</i>`:`<i class="mchev" data-mchev="1" title="Só abrir ou fechar a lista">${ico('chev',15)}</i>`}</button>${aberto?`<div class="mitems">${e.principal?item(e.principal):''}${e.grupos.map(([t,l])=>{const k=m.id+':'+t,ga=grupoVisivel(k),gc=l.includes(page);return cab?`<button class="msub ${ga?'open':''} ${gc?'cur':''}" data-mgrupo="${esc(k)}" aria-expanded="${ga}"><span>${esc(t)}</span><em class="mqtd" aria-label="${l.length} tela(s)">${l.length}</em>${ico('chev',12)}</button>${ga?`<div class="mgrp${grpNovo(k)}">${l.map(item).join('')}</div>`:''}`:l.map(item).join('')}).join('')}${m.plataformas?Object.keys(platforms).map(p=>`<button data-nav="${p}" class="${page===p?'active':''}"><span class="platdot" style="background:${platforms[p].color}"></span><span>${p}</span></button>`).join(''):''}</div>`:''}</div>`};
+   return `<div class="mgroup ${aberto?'open':''} ${ativo?'cur':''}"><button class="mhead${mb?' bloqueado':''}"${mb?' title="Sem acesso — peça ao administrador"':''} data-mtoggle="${m.id}" aria-expanded="${aberto}">${ico(m.ic,20)}<span>${m.t}</span>${mb?`<i class="navlock" aria-label="sem acesso">${ico('lock',14)}</i>`:`<i class="mchev" data-mchev="1" title="Só abrir ou fechar a lista">${ico('chev',15)}</i>`}</button>${aberto?`<div class="mitems">${e.principal?item(e.principal):''}${e.grupos.map(([t,l])=>{const k=m.id+':'+t,ga=grupoVisivel(k),gc=l.includes(page);return cab&&l.length>1?`<button class="msub ${ga?'open':''} ${gc?'cur':''}" data-mgrupo="${esc(k)}" aria-expanded="${ga}"><span>${esc(t)}</span><em class="mqtd" aria-label="${l.length} tela(s)">${l.length}</em>${ico('chev',12)}</button>${ga?`<div class="mgrp${grpNovo(k)}">${l.map(item).join('')}</div>`:''}`:l.map(item).join('')}).join('')}${m.plataformas?Object.keys(platforms).map(p=>`<button data-nav="${p}" class="${page===p?'active':''}"><span class="platdot" style="background:${platforms[p].color}"></span><span>${p}</span></button>`).join(''):''}</div>`:''}</div>`};
  // Seções (sanfona com aria-expanded/aria-controls), Favoritos e "Mais usados por você" no topo, depois do Início.
  const navHTML=()=>{const vis=MODS.filter(modExiste),ini=vis.filter(m=>m.id==='ini'),secs=secoesComMods(vis.filter(m=>m.id!=='ini')),estado=lerLat('secoes',{});
   const todas=new Set(vis.flatMap(m=>estrutura(m,telaExiste).ids));
@@ -237,16 +237,13 @@ function resultados(txt){const q=normalized(txt).trim();const grupo=(t,l)=>l.len
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&window.Cloud?.ws!==null){e.preventDefault();busca()}});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-cad-abrir]');if(!b)return;const [pg,id]=b.dataset.cadAbrir.split(':');closeModal();const u=cadUI(pg);u.modo='ficha';u.id=id;navigate(pg)},true);
 document.addEventListener('click',e=>{if(e.target.closest('#bgRes [data-nav],#bgRes [data-order],#bgRes [data-pg-nota]'))setTimeout(()=>{if(!e.target.closest('[data-order],[data-pg-nota]'))closeModal()},0)});
-// Nome do módulo no menu: abre a tela principal dele (primeiraTela) e a lista do módulo; no celular o menu fecha, como
-// ao escolher uma tela. Já na tela principal, o nome só abre ou fecha a lista; a setinha sempre só abre ou fecha.
+// Nome do módulo no menu: só abre ou fecha a lista do módulo (pedido do dono em 07/12/2026). Antes ele também abria a
+// tela principal, que já está na lista logo abaixo ("Preços e margem" e "Formação de preço" levavam à mesma tela).
 // Título de um grupo: só abre ou fecha a lista dele (alternarGrupo); a tela muda ao escolher uma opção.
 // Enter/Espaço no item com foco funcionam igual (o foco volta para o mesmo item depois de redesenhar o menu).
 const redesenhar=(sel,teclado)=>{shell();$('#view').innerHTML='';render();if(teclado)document.querySelector(sel)?.focus()};
-const irPeloMenu=(alvo,sel,teclado)=>{window.Reiniciar?.tudo?.();navigate(alvo);if(teclado&&!document.body.classList.contains('menu'))document.querySelector(sel)?.focus()};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-mtoggle]');if(!b)return;e.stopImmediatePropagation();const id=b.dataset.mtoggle,aberto=b.closest('.mgroup')?.classList.contains('open'),sel=`[data-mtoggle="${id}"]`,teclado=e.detail===0;
- const alvo=primeiraTela(id);
- if(!alvo||page===alvo||e.target.closest('[data-mchev]')){menuSel=aberto?'__nenhum':id;redesenhar(sel,teclado);return}
- irPeloMenu(alvo,sel,teclado)},true);
+ menuSel=aberto?'__nenhum':id;redesenhar(sel,teclado)},true);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-mgrupo]');if(!b)return;e.stopImmediatePropagation();const k=b.dataset.mgrupo,sel=`[data-mgrupo="${CSS.escape(k)}"]`;
  menuSel=k.slice(0,k.indexOf(':'));alternarGrupo(k);redesenhar(sel,e.detail===0)},true);
 

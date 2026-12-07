@@ -122,7 +122,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&aberto)fechar();if(
 document.addEventListener('scroll',e=>{if(aberto&&!e.target.closest?.('.xfpainel'))posicionar(true)},{passive:true,capture:true});
 addEventListener('resize',()=>aberto&&posicionar());
 // Depois de cada desenho da tela, põe os botões e reaplica o filtro.
-let pend=false;const agendar=()=>{if(pend)return;pend=true;setTimeout(()=>{pend=false;aplicar()},30)};
-new MutationObserver(ms=>{if(ms.every(m=>m.target.closest?.('.xfpainel,.xfaviso,.xfbtn')||[...m.addedNodes].every(n=>n.classList?.contains?.('xfbtn')||n.classList?.contains?.('xfaviso')||n.classList?.contains?.('xfpainel'))&&m.removedNodes.length===0))return;agendar()}).observe(document.body,{childList:true,subtree:true});
+let dentro=false;let pend=false;const agendar=()=>{if(pend)return;pend=true;setTimeout(()=>{pend=false;aplicar()},30)};
+const obs=new MutationObserver(ms=>{if(ms.every(m=>m.target.closest?.('.xfpainel,.xfaviso,.xfbtn')||[...m.addedNodes].every(n=>n.classList?.contains?.('xfbtn')||n.classList?.contains?.('xfaviso')||n.classList?.contains?.('xfpainel'))&&m.removedNodes.length===0))return;
+ // Tela redesenhada: os botões ▾ voltam antes da pintura (e não 30 ms depois). Sem isso, cada clique (marcar uma
+ // caixa) desenhava as colunas sem o botão e, logo depois, com ele: as colunas mudavam de largura e voltavam.
+ const view=document.getElementById('view');if(view&&!dentro&&ms.some(m=>view.contains(m.target)||m.target.contains?.(view))){dentro=true;try{aplicar()}catch{agendar()}finally{obs.takeRecords();dentro=false}return}
+ agendar()});obs.observe(document.body,{childList:true,subtree:true});
 window.Filtros={aplicar,limpar:()=>{estado.f={};fechar();aplicar()}};
 })();

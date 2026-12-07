@@ -25,8 +25,8 @@ document.addEventListener('change',e=>{const cx=e.target.closest?.('input[data-s
 let pend=false;const agendar=()=>{if(pend)return;pend=true;setTimeout(()=>{pend=false;preparar()},30)};
 // Quando a tela é redesenhada, recoloca a caixa antes da pintura (e não 30 ms depois): senão o cabeçalho perde a
 // caixa por um instante e a tabela encolhe e volta a cada linha marcada.
-let dentro=false;new MutationObserver(ms=>{const view=document.getElementById('view');
- if(view&&!dentro&&ms.some(m=>view.contains(m.target)||m.target.contains?.(view))){dentro=true;try{preparar()}catch{/* segue */}finally{dentro=false}}else agendar()}).observe(document.body,{childList:true,subtree:true});
+let dentro=false;const obs=new MutationObserver(ms=>{const view=document.getElementById('view');
+ if(view&&!dentro&&ms.some(m=>view.contains(m.target)||m.target.contains?.(view))){dentro=true;try{preparar()}catch{/* segue */}finally{obs.takeRecords();dentro=false}}else agendar()});obs.observe(document.body,{childList:true,subtree:true});
 document.addEventListener('change',e=>{if(e.target.matches?.('td input[type=checkbox]'))agendar()});
 window.Selecao={preparar,marcarTodas};
 })();
