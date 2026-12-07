@@ -9,6 +9,8 @@ function ligar(w){if(w.previousElementSibling?.classList.contains('rolatopo'))re
  w.addEventListener('scroll',()=>{if(de==='t'){de=null;return}de='w';t.scrollLeft=w.scrollLeft});return t}
 function ajustar(){for(const w of document.querySelectorAll('.tablewrap')){const larga=w.scrollWidth>w.clientWidth+4;let t=w.previousElementSibling?.classList.contains('rolatopo')?w.previousElementSibling:null;
   if(!larga){if(t)t.hidden=true;continue}t=ligar(w);t.hidden=false;t.firstChild.style.width=w.scrollWidth+'px';t.scrollLeft=w.scrollLeft}}
-let tm=0;const agendar=()=>{clearTimeout(tm);tm=setTimeout(ajustar,120)};
+// Antes da próxima pintura (e não 120 ms depois): a barra de cima volta no mesmo quadro do redesenho e a tabela não
+// sobe e desce ao marcar uma caixa.
+let pend=false;const agendar=()=>{if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;ajustar()})};
 new MutationObserver(agendar).observe(document.documentElement,{childList:true,subtree:true});addEventListener('resize',agendar);
 })();

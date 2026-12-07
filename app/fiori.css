@@ -272,7 +272,8 @@ body.fiori .composer textarea{border-radius:10px}
 body.fiori .proposal{background:color-mix(in srgb,var(--accent) 6%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 22%,var(--line));border-radius:10px}
 body.fiori .mark{border:1px solid var(--line);background:var(--panel2);color:var(--accent);border-radius:9px}
 @keyframes fiIn{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}}
-body.fiori #view>*{animation:fiUp .22s ease-out both}
+/* Só ao abrir uma tela (classe pd-entra, padrao-loja.js): redesenhar a mesma tela (marcar uma caixa, filtrar) não anima. */
+body.fiori #view.pd-entra>*{animation:fiUp .22s ease-out both}
 @keyframes fiUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
 /* ─── Início (Hoje) ─── */
