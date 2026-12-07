@@ -58,9 +58,11 @@ function partesNumero(txt){const m=String(txt).match(/^(\D*?)(-|−)?(\d{1,3}(?:
  const inteiro=m[3].replace(/\./g,''),dec=m[4]||'',v=Number(inteiro+(dec?'.'+dec:''));if(!Number.isFinite(v))return null;
  return {antes:m[1],neg:m[2]||'',v,casas:dec.length,milhar:m[3].includes('.')||Number(inteiro)>=1000,depois:m[5]}}
 function formatar(p,v){const s=v.toLocaleString('pt-BR',{minimumFractionDigits:p.casas,maximumFractionDigits:p.casas,useGrouping:p.milhar});return p.antes+p.neg+s+p.depois}
-function contar(raiz){if(calmo()||doc?.hidden||typeof requestAnimationFrame!=='function')return;
- const els=[...raiz.querySelectorAll('.kpiv,.metric .value')].filter(el=>!el.closest('.rz')&&!el.children.length&&!el.dataset.pdContado);
- const alvos=els.map(el=>{el.dataset.pdContado='1';const txt=el.textContent.trim(),p=partesNumero(txt);return p&&p.v>0?{el,txt,p}:null}).filter(Boolean);if(!alvos.length)return;
+// Sobem do zero só ao abrir a tela. Redesenhar a mesma tela (marcar uma caixa, filtrar) não recomeça a contagem: o
+// número aparece direto, sem piscar.
+function contar(raiz,nova){const els=[...raiz.querySelectorAll('.kpiv,.metric .value')].filter(el=>!el.closest('.rz')&&!el.children.length&&!el.dataset.pdContado);
+ els.forEach(el=>{el.dataset.pdContado='1'});if(!nova||calmo()||doc?.hidden||typeof requestAnimationFrame!=='function')return;
+ const alvos=els.map(el=>{const txt=el.textContent.trim(),p=partesNumero(txt);return p&&p.v>0?{el,txt,p}:null}).filter(Boolean);if(!alvos.length)return;
  const ini=performance.now(),D=700;const passo=t=>{const k=Math.min(1,(t-ini)/D),e=1-Math.pow(1-k,3);for(const a of alvos){if(!a.el.isConnected)continue;a.el.textContent=k>=1?a.txt:formatar(a.p,a.p.v*e)}if(k<1)requestAnimationFrame(passo)};requestAnimationFrame(passo)}
 
 // ───────────── Esqueleto e estado vazio ─────────────
@@ -150,7 +152,7 @@ function depois(){if(!doc?.getElementById)return;const view=doc.getElementById('
  if(nova&&!calmo()){view.classList.remove('pd-entra');void view.offsetWidth;view.classList.add('pd-entra');setTimeout(()=>view.classList.remove('pd-entra'),700)}
  for(const el of view.querySelectorAll('.empty:not(.pd-esq):not(.pd-vazio)'))CARREGANDO.test(el.textContent.trim())?esqueleto(el):vazio(el);
  [...view.querySelectorAll('table')].forEach((t,i)=>{try{prepararTabela(t,i)}catch{/* a tabela fica como veio */}});
- contar(view);
+ contar(view,nova);
  lerAvisos();pintarAvisos()}
 // Redesenhar a mesma tela (marcar uma caixa, filtrar, salvar) não pode jogar as listas para o topo nem tirar o foco do
 // campo: guarda a rolagem das tabelas, a da página e o campo em foco antes, e devolve depois.
