@@ -1042,3 +1042,4 @@ body.light .imp-mar{--mar-a:#bfe6f7;--mar-b:#8ccbe8;--terra:#e9e2cf;--rota:#0b6f
 
 /* Configurações › Parâmetros (web/parametros-tela.js): as tabelas rolam dentro do cartão, sem alargar a página no celular. */
 .pagrid .pfmain{grid-template-columns:minmax(0,1fr)}@media(max-width:900px){.pfgrid.pagrid{grid-template-columns:minmax(0,1fr)}}
+.gftable td.gsit{min-width:200px;max-width:340px;white-space:normal}.gftable .cialinha{display:inline-block;max-width:210px;white-space:normal;vertical-align:middle}.gftable td:has(>.cialinha){white-space:normal;min-width:230px}
