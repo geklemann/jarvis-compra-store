@@ -27,7 +27,7 @@ const TELAS_CAP={
  'conciliacao':'reconcile faturamento closing',
  'vendas':'dashboard metas produtos estados clientes vendadireta b2b receber cancelados',
  'margem-e-precos':'custoproduto regrasvenda ajustes canais formacao margem promocao concorrencia anuncios rentabilidade catalogo',
- 'financeiro':'pagar lancamento compras sispag tesouraria concbanco fluxo fornecedores cadcontas categorias centros',
+ 'financeiro':'pagar lancamento compras sispag tesouraria concbanco fluxo fornecedores cadcontas categorias centros fixas agenda',
  'estoque-e-compras':'estoque estcompras pedcompra estparado sazonal travaestoque chegada conferencia inventario movestoque separacao importacoes impitens imppag',
  'fiscal':'nfconfig parametros nfemitir nfnotas nfdevolucao difal nfrecebidas',
  'atendimento-e-crm':'atendimento devolucoes cx crm crmclientes crmacoes crmreguas crmfases crmgeo crmprodutos cxequipe',
