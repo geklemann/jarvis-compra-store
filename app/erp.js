@@ -57,19 +57,19 @@ const MODS=[
 // alfabética (ordenarMenus) e com os mesmos grupos e telas de antes. Módulo que nenhuma seção cita vai para a última
 // (nada some). Início fica no topo, fora das seções. Cores: as suaves do tema (azul, verde, ouro, roxo, cinza).
 // Desde 11/12/2026 (pedido do dono: "ficaram muitos menus juntos… separar o menu chamado Vendas, Financeiro, Fiscal",
-// e ele escolheu o meio-termo de 8 abas) as 5 seções por tarefa viraram 8 por assunto, sem misturar: Vendas (com o
-// Atendimento e o pós-venda), Estoque e compras (com as Importações), Financeiro, Fiscal, Preços, Clientes (o CRM),
-// Gestão (como estava) e Cadastros (com a Folha). Só o agrupamento mudou: os módulos, as telas e as permissões
-// (Perfis, por módulo) são os mesmos.
+// e ele escolheu o meio-termo de 8 abas) as 5 seções por tarefa viraram por assunto, sem misturar. No mesmo dia, depois
+// (pedido do dono: "coloque o menu clientes, o que tem nele dentro do menu Vendas, aí pode chamar de Vendas / CRM e
+// coloque a folha dentro do menu Gestão"; e "Compras / Estoque"), ficaram 7: Vendas / CRM (Vendas, Atendimento e o
+// CRM), Compras / Estoque (com as Importações), Financeiro, Fiscal, Preços, Gestão (Orçamento, Resultado, Relatórios e a
+// Folha) e Cadastros. Só o agrupamento mudou: os módulos, as telas e as permissões (Perfis, por módulo) são os mesmos.
 const SECOES=[
- {id:'ven',t:'Vendas e atendimento',curto:'Vendas',ic:'link',cor:'azul',aberto:true,mods:['ven','atd']},
- {id:'est',t:'Estoque e compras',ic:'box',cor:'azul',aberto:true,mods:['est','imp']},
+ {id:'ven',t:'Vendas / CRM',ic:'link',cor:'azul',aberto:true,mods:['ven','atd','crm']},
+ {id:'est',t:'Compras / Estoque',ic:'box',cor:'azul',aberto:true,mods:['est','imp']},
  {id:'fin',t:'Financeiro',ic:'wallet',cor:'verde',aberto:true,mods:['fin']},
  {id:'fis',t:'Fiscal',ic:'receipt',cor:'verde',mods:['fis']},
  {id:'pre',t:'Preços e margem',curto:'Preços',ic:'tag',cor:'ouro',mods:['pre']},
- {id:'cli',t:'Clientes (CRM)',curto:'Clientes',ic:'heart',cor:'roxo',mods:['crm']},
- {id:'ges',t:'Gestão e resultado',curto:'Gestão',ic:'chart',cor:'ouro',mods:['orc','res','rel']},
- {id:'cfg',t:'Cadastros e equipe',curto:'Cadastros',ic:'folder',cor:'cinza',mods:['cad','pes']}];
+ {id:'ges',t:'Gestão e resultado',curto:'Gestão',ic:'chart',cor:'ouro',mods:['orc','res','rel','pes']},
+ {id:'cfg',t:'Cadastros',ic:'folder',cor:'cinza',mods:['cad']}];
 // O menu no topo (pedido do dono em 11/12/2026: "compra store ainda tem o menu na lateral, padronize!", o mesmo layout de
 // todos os Jarvis): na tela larga (a mesma largura da casca, comum/casca/menu_topo.js › LARGURA_TOPO) a lateral vira a
 // linha do alto, cada seção é uma aba com o nome curto e a lista abre suspensa embaixo, com os módulos lado a lado. Abaixo

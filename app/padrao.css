@@ -226,11 +226,11 @@ body.padrao .erp .side .pd-recente:not(.active),body.padrao .erp aside .pd-recen
 @media (min-width:1280px) and (max-width:1535px){
  body.fiori.padrao .erp.topo .sidebrand>span{display:none}
  body.fiori.padrao .erp.topo .hdrright .demo{display:none}
- /* as 8 abas (desde 11/12/2026) cabem ao lado da busca: abas mais justas e Favoritos só com a estrela */
+ /* as 7 abas (desde 11/12/2026) cabem ao lado da busca: abas mais justas e Favoritos só com a estrela */
  body.padrao .erp.topo .menu button.mtopo-cab{padding:0 9px;font-size:13.5px}
  body.padrao .erp.topo .mtopo[data-mtopo-aba="favs"] .mtopo-cab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
-/* de 1536 a 1799 px o nome da empresa volta ao lado da marca: as abas continuam justas para caberem as 8 */
+/* de 1536 a 1799 px o nome da empresa volta ao lado da marca: as abas continuam justas para caberem as 7 */
 @media (min-width:1536px) and (max-width:1799px){
  body.padrao .erp.topo .menu button.mtopo-cab{padding:0 9px;font-size:13.5px}
  body.padrao .erp.topo .mtopo[data-mtopo-aba="favs"] .mtopo-cab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

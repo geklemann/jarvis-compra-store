@@ -11,7 +11,7 @@
 //   • arquivo .rem Itaú SISPAG CNAB 240 (layout 080/030, tributos 22, forma 91, Segmento O), byte a byte igual ao do
 //     Portal: código de barras de 44 dígitos (sem os DVs) + 4 brancos, endereço em branco, CNPJ do emissor do lote,
 //     seu número = nº de controle da guia;
-//   • linhas das planilhas Sintético e Analítico.
+//   • linhas das planilhas Sintético e Analítico e o CSV das guias de uma seleção de lotes do mesmo emitente.
 // O texto dos PDFs vem do pdf.js (textoDasPaginas): os itens são colados sem separador e a quebra de linha do PDF vira
 // "\n". As expressões aceitam espaço/quebra entre rótulo e valor, porque o extrator do Portal colava tudo.
 (()=>{
@@ -332,9 +332,33 @@ function planilhas(lotes){const ord=[...lotes].sort((a,b)=>a.numeroLote<b.numero
   g.principal,g.juros,g.multa,g.atualizacao,g.total,g.icms??'',g.fecp??'',g.pago?'Pago':'Pendente',g.pagoEm||'',g.linha||'',g.barras||'',g.chave||'',g.receita||'',g.limite||'',g.obsPagamento||'']));
  return {sintetico:[SINTETICO,...sint],analitico:[ANALITICO,...anal]}}
 
+// ─── Exportar uma seleção de lotes (Excel analítico e CSV das guias), como os handlers GerarExcelAnalitico e
+// GerarArquivoRemessaDados do Portal: lotes de qualquer situação, todas as guias, mesmo emitente (CNPJ). ───
+const MSG_EXPORTAR={nenhum:'Selecione ao menos um lote.',
+ emitentes:'Os lotes selecionados têm emitentes (CNPJ) diferentes. Selecione apenas lotes da mesma filial/emissor para gerar o arquivo agrupado.',
+ cnpj:'CNPJ do emitente inválido nos lotes selecionados.'};
+function conferirExportacao(lotes){if(!lotes.length)return MSG_EXPORTAR.nenhum;
+ const c=new Set(lotes.map(l=>dig(l.cnpj)).filter(x=>x.length===14));return c.size>1?MSG_EXPORTAR.emitentes:c.size?null:MSG_EXPORTAR.cnpj}
+const p2=n=>String(n).padStart(2,'0');
+// yyyyMMdd_HHmmss na hora local, o carimbo dos nomes de arquivo do Portal.
+const carimbo=(d=new Date())=>`${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+const CSV_GUIAS=['Lote','Sequencia','UF','EmitenteCNPJ','EmitenteRazao','Vencimento','PeriodoReferencia','NumeroControle','DestinatarioMunicipio','DestinatarioDoc','DocumentoOrigem',
+ 'ValorPrincipal','ValorJuros','ValorMulta','ValorAtualizacao','ValorTotal','ValorIcms','ValorFecp','Status','PagoEm','LinhaDigitavel','CodigoBarras','ChaveNfe','CodigoReceita','DataLimite','ObservacaoPagamento','LoteStatus','ImportadoEm'];
+// Aspas só quando há aspas, ponto e vírgula ou quebra de linha (aspas internas dobradas).
+const csvCampo=v=>{const s=v==null?'':String(v);return /[";\n\r]/.test(s)?`"${s.replace(/"/g,'""')}"`:s};
+const csvValor=n=>n==null||n===''?'':(Math.round(Number(n)*100)/100).toFixed(2).replace('.',',');
+const csvData=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||''));return m?`${m[3]}/${m[2]}/${m[1]}`:String(v||'')};
+const csvDataHora=v=>{if(!v)return '';const d=new Date(v);return isNaN(d)?String(v):`${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`};
+// O CSV das guias: ";" como separador, UTF-8 com BOM, valores 0,00, datas dd/MM/yyyy; lotes por número, guias por sequência.
+function csvGuias(lotes){const ord=[...lotes].sort((a,b)=>a.numeroLote<b.numeroLote?-1:a.numeroLote>b.numeroLote?1:0);
+ const linhas=ord.flatMap(l=>[...l.guias].sort((a,b)=>a.seq-b.seq).map(g=>[l.numeroLote,g.seq,g.uf,emitenteDa(g,l),String(g.razao||'').trim()||l.razao,csvData(g.venc),g.periodo,g.controle,g.destMun,g.destDoc,g.docOrigem,
+  csvValor(g.principal),csvValor(g.juros),csvValor(g.multa),csvValor(g.atualizacao),csvValor(g.total),csvValor(g.icms),csvValor(g.fecp),g.pago?'Pago':'Pendente',csvData(g.pagoEm),g.linha,g.barras,g.chave,g.receita,csvData(g.limite),g.obsPagamento,l.status,csvDataHora(l.importadoEm)]));
+ return '﻿'+[CSV_GUIAS,...linhas].map(r=>r.map(csvCampo).join(';')).join('\r\n')+'\r\n'}
+
 const M={dig,pendentes,r2,linhaDigitavel,dataDDMMAAAA,dataBR,periodoMMAAAA,periodoBR,dinheiro,lerTxt,textoDasPaginas,consertarFimPdf,lerDareTexto,lerDares,pareceBling,lerBlingPagina,lerBling,
  numeroLoteSintetico,sha256Hex,resumoLote,emitentes,situacaoLote,vencida,ROT,TOM,normalizarFiltro,ufsDoFiltro,filtrar,indicadores,porUf,porPeriodo,porEmitente,SEM_PERIODO,
- ascii,validarConta,barrasSegmentoO,remessaItau,itensDaRemessa,conferirRemessa,idCurto,planilhas,SINTETICO,ANALITICO,MSG};
+ ascii,validarConta,barrasSegmentoO,remessaItau,itensDaRemessa,conferirRemessa,idCurto,planilhas,SINTETICO,ANALITICO,MSG,
+ conferirExportacao,MSG_EXPORTAR,carimbo,CSV_GUIAS,csvGuias};
 if(typeof window!=='undefined')window.GnreLotesMotor=M;
 if(typeof module!=='undefined'&&module.exports)module.exports=M;
 })();

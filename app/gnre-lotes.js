@@ -72,11 +72,12 @@ function lotesView(m){const h=hoje(),L=M.filtrar(m.linhas,st.f,{excluirCancelado
  for(const id of [...st.sel])if(!ids.has(id))st.sel.delete(id);
  const sel=lotes.filter(l=>st.sel.has(l.id)),at=sel.filter(l=>!l.cancelado),ca=sel.filter(l=>l.cancelado),cnpjs=new Set(at.map(l=>l.cnpj)),pend=at.flatMap(M.pendentes),tot=pend.reduce((a,g)=>a+Math.round(g.total*100),0)/100;
  const dica=!sel.length?'':at.length&&ca.length?'<span class="badge warn">Mistura ativo + cancelado — remessa usa só ativos; exclusão só cancelados.</span>':!at.length?'<span class="caption">Só cancelados — use Excluir (administrador).</span>':cnpjs.size>1?'<span class="badge warn">Emitentes diferentes — unifique a filial antes de gerar remessa para pagamento.</span>':'<span class="caption">Mesma filial/emissor</span>';
- const disponivel=l=>(!l.cancelado&&!l.remessa&&l.status!=='Pago')||(l.cancelado&&admin());
+ const disponivel=l=>(!l.cancelado&&!l.remessa&&l.status!=='Pago')||(l.cancelado&&admin()),expOk=sel.length&&!M.conferirExportacao(sel);
  const barra=sel.length?`<div class="notice gl-barra"><div>Selecionados <strong>${sel.length}</strong> · <strong>${pend.length} guia(s) pendente(s)</strong> · <strong>${money(tot)}</strong> ${dica}</div><div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
   <div><label for="glDataArq">Data no arquivo</label><input id="glDataArq" type="date" data-gl-v="dataArq" value="${st.dataArq||h}" min="${h}"></div>
   <button class="primary" data-gl-remessa="sel" ${at.length&&cnpjs.size===1&&pend.length&&pode()?'':'disabled'}>${icon('download')} Gerar remessa para pagamento</button>
-  ${admin()&&ca.length?`<button class="danger" data-gl-excluir="sel">Excluir cancelados</button>`:''}</div></div>`:'';
+  ${admin()&&ca.length?`<button class="danger" data-gl-excluir="sel">Excluir cancelados</button>`:''}
+  <button class="quiet" data-gl-exp="xlsx" ${expOk?'':'disabled'} title="${expOk?'Sintético e analítico de todas as guias dos lotes selecionados':esc(M.conferirExportacao(sel)||'')}">${icon('download')} Excel analítico</button><button class="quiet" data-gl-exp="csv" ${expOk?'':'disabled'}>${icon('download')} CSV das guias</button></div></div>`:'';
  const todosDisp=lotes.filter(disponivel),marcados=todosDisp.filter(l=>st.sel.has(l.id)).length;
  return filtrosHtml(m)+`<section class="card"><div class="cardhead"><div><h3>Lotes</h3><p class="caption">Histórico de importações no recorte filtrado. Selecione lotes da mesma filial para gerar a remessa para pagamento (baixa o .rem e o Excel).</p></div><button class="small" data-gl-sub="importar">${icon('upload')} Importar lote</button></div>${barra}
  <div class="tablebox" style="overflow-x:auto"><table class="gl-tab"><thead><tr><th style="width:28px"><input type="checkbox" class="check" data-gl-todos aria-label="Selecionar todos os disponíveis" ${marcados&&marcados===todosDisp.length?'checked':''} ${todosDisp.length?'':'disabled'}></th><th>Lote</th><th>Emitente</th><th class="num">Guias</th><th class="num">Total</th><th>Vencimento</th><th>Situação</th><th>Importado</th></tr></thead><tbody>
@@ -101,6 +102,7 @@ function loteView(m){const l=m.porId.get(st.lote);if(!l){st.lote=null;return lot
  return `<div class="row" style="margin-bottom:10px"><button class="small quiet" data-gl-voltar>← Lotes</button></div>
  <section class="card"><div class="eyebrow">Lote</div><h2 class="mono">${esc(l.numeroLote)}</h2><p>${esc(l.razao)} · <span class="mono">${cnpjFmt(l.cnpj)}</span> · ${badge(l.status)} · ${l.qtd} guia(s) · <strong>${money(l.total)}</strong></p>
  <p class="caption">Importado em ${dhBR(l.importadoEm)} por ${esc(l.importadoPor||'—')}.${l.cancelado?' <strong>Lote cancelado — fora dos controles e totais; mantido só no histórico.</strong>':''}${l.observacao?` Obs.: ${esc(l.observacao)}`:''}</p>
+ <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="small quiet" data-gl-exp="xlsx" data-lote="${l.id}">${icon('download')} Excel analítico</button><button class="small quiet" data-gl-exp="csv" data-lote="${l.id}">${icon('download')} CSV das guias</button></div>
  <div class="row" style="gap:6px;flex-wrap:wrap">${an?an.map(a=>`<button class="small" data-gl-anexo="${esc(a.caminho)}" data-nome="${esc(a.nome)}">${icon('download')} ${esc(a.tipo.toUpperCase())}: ${esc(a.nome)}</button>`).join('')||'<span class="caption">Sem arquivos guardados.</span>':'<span class="caption">Carregando arquivos…</span>'}</div></section>
  ${ops}<section class="card"><h3>Guias</h3><p class="caption">${l.cancelado?'Lote cancelado — guias apenas para consulta histórica.':'Conferência com a linha digitável; marque o pagamento por guia ou no lote.'}</p>
  <p class="caption"><strong>Campos "—" não vieram no arquivo</strong> — cada UF preenche o layout de um jeito. Destinatário e chave NF-e só aparecem se a UF mandou; <strong>Doc.</strong> é o nº do documento de origem, não a chave. "ref. AAAA-MM" é o período (competência), quando o arquivo traz.</p>
@@ -193,6 +195,10 @@ function excel(lotes,nome){if(typeof XLSX==='undefined')return toast('O gerador 
  XLSX.utils.book_append_sheet(wb,aba(P.sintetico,[5,6,7,8,9],[10,11]),'Sintético');
  XLSX.utils.book_append_sheet(wb,aba(P.analitico,[11,12,13,14,15,16,17],[5,19,24]),'Analítico');
  XLSX.writeFile(wb,nome)}
+// Excel analítico e CSV de uma seleção de lotes (qualquer situação, todas as guias, mesmo emitente): só leitura, sem permissão de mexer.
+function exportar(ids,tipo){const m=modelo(),lotes=ids.map(id=>m.porId.get(id)).filter(Boolean),erro=M.conferirExportacao(lotes);if(erro)return toast(erro);
+ if(tipo==='xlsx')return excel(lotes,`GNRE_ANALITICO_${M.carimbo()}.xlsx`);
+ download(`GNRE_REMESSA_${M.carimbo()}.csv`,M.csvGuias(lotes.map(l=>({...l,guias:l.guias.map(g=>({...g,linha:String(g.linha||'').replace(/\D/g,'')||g.linha}))}))),'text/csv;charset=utf-8')}
 function remessasView(m){const D=st.dados,lotesDe=id=>D.rl.filter(x=>x.remessa_id===id).map(x=>m.porId.get(x.lote_id)).filter(Boolean);
  if(st.remessa){const r=D.remessas.find(x=>x.id===st.remessa);if(r)return remessaView(m,r,lotesDe(r.id));st.remessa=null}
  const L=D.remessas.slice(0,80);
@@ -238,7 +244,7 @@ function view(){if(!window.Cloud?.client)return '<div class="empty">Os lotes imp
 // ─── Eventos ───
 const confirmar=(b,txt)=>{if(b.dataset.conf==='1')return true;b.dataset.conf='1';b.textContent=txt;b.classList.add('danger');return false};
 async function chamar(nome,args,ok){st.ocupado=true;try{const {data,error}=await window.Cloud.client.rpc(nome,{ws:window.Cloud.ws,...args});if(error)throw error;if(ok)toast(typeof ok==='function'?ok(data):ok);await window.Cloud?.reload?.();recarregar();return data}catch(e){toast(e.message||String(e));render();return null}finally{st.ocupado=false}}
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-gl-sub],[data-gl-lote],[data-gl-rem],[data-gl-voltar],[data-gl-filial],[data-gl-uf],[data-gl-periodo],[data-gl-limpar],[data-gl-acao],[data-gl-guia],[data-gl-remessa],[data-gl-excluir],[data-gl-ler],[data-gl-anexo],[data-gl-rem-rem],[data-gl-rem-xls],[data-gl-racao],[data-gl-contaitau],[data-gl-csalvar],[data-gl-climpar],[data-gl-ceditar],[data-gl-cexcluir]');if(!b||!b.closest('.gl'))return;
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-gl-sub],[data-gl-exp],[data-gl-lote],[data-gl-rem],[data-gl-voltar],[data-gl-filial],[data-gl-uf],[data-gl-periodo],[data-gl-limpar],[data-gl-acao],[data-gl-guia],[data-gl-remessa],[data-gl-excluir],[data-gl-ler],[data-gl-anexo],[data-gl-rem-rem],[data-gl-rem-xls],[data-gl-racao],[data-gl-contaitau],[data-gl-csalvar],[data-gl-climpar],[data-gl-ceditar],[data-gl-cexcluir]');if(!b||!b.closest('.gl'))return;
  const d=b.dataset,m=()=>modelo();
  if(d.glSub){st.sub=d.glSub;st.lote=null;st.remessa=null;render();return}
  if(d.glLote){st.sub='lotes';st.lote=d.glLote;st.remessa=null;st.motivo='';render();window.scrollTo?.(0,0);return}
@@ -255,6 +261,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-gl-s
  if(d.glAnexo){try{const {data,error}=await window.Cloud.client.storage.from('gnre').download(d.glAnexo);if(error)throw error;const url=URL.createObjectURL(data),a=document.createElement('a');a.href=url;a.download=d.nome||'arquivo';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}catch(x){toast(x.message||String(x))}return}
  if(d.glRemRem){const {data,error}=await window.Cloud.client.from('gnre_remessas').select('nome_arquivo,conteudo').eq('workspace_id',window.Cloud.ws).eq('id',d.glRemRem).maybeSingle();if(error||!data)return toast(error?.message||'Remessa não encontrada.');download(data.nome_arquivo,data.conteudo,'text/plain;charset=us-ascii');return}
  if(d.glRemXls){const mm=m(),r=st.dados.remessas.find(x=>x.id===d.glRemXls),gs=new Set(st.dados.rg.filter(x=>x.remessa_id===d.glRemXls).map(x=>x.guia_id)),ls=st.dados.rl.filter(x=>x.remessa_id===d.glRemXls).map(x=>mm.porId.get(x.lote_id)).filter(Boolean).map(l=>soGuias(l,gs)).filter(l=>l.guias.length);if(!ls.length)return toast('Remessa sem lotes vinculados.');excel(ls,`GNRE_REMESSA_${M.idCurto(d.glRemXls)}_${String(r?.data_arquivo||hoje()).replace(/-/g,'')}.xlsx`);return}
+ if(d.glExp){exportar(d.lote?[d.lote]:[...st.sel],d.glExp);return}
  if(!pode())return toast('Você só consulta o financeiro.');
  if(st.ocupado)return;
  if(d.glRemessa){gerarRemessa(d.glRemessa==='sel'?[...st.sel]:[d.glRemessa]);return}
