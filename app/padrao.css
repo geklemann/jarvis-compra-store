@@ -13,7 +13,7 @@ body.padrao .erp .side .menu{flex:1 1 auto;min-height:0;overflow-y:auto;overscro
 body.padrao .side-busca{display:flex;align-items:center;gap:8px;width:100%;margin:2px 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--pd-raio);background:var(--panel2);color:var(--muted);font-size:13px;text-align:left;flex-shrink:0}
 body.padrao .side-busca span{flex:1}
 body.padrao .side-busca kbd{font-size:10.5px;padding:1px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--muted)}
-body.padrao .side-busca:hover{color:var(--text);border-color:color-mix(in srgb,var(--ec-cor,#f8a13f) 45%,var(--line))}
+body.padrao .side-busca:hover{color:var(--text);border-color:color-mix(in srgb,var(--ec-cor,#06b6d4) 45%,var(--line))}
 
 /* Seções da sanfona: o ícone na cor suave da seção, o nome e, fechada, o resumo e o selo do que pede atenção. */
 body.padrao .msecao{margin-top:8px}
@@ -55,7 +55,7 @@ body.padrao .mfavs .mbloco-rot .icon{color:var(--gold);fill:currentColor}
 body.padrao .erp .menu button.mrapido{padding:6px 8px;font-size:13px}
 body.padrao .erp .menu button.mrapido span{display:flex;flex-direction:column;line-height:1.2}
 body.padrao .mrapido small{font-size:10.5px;color:var(--muted);font-weight:400}
-body.padrao .erp .menu button.mrapido.active{background:var(--f-active,rgb(var(--ar) / 12%));color:var(--text);box-shadow:inset 3px 0 var(--ec-cor,#f8a13f)}
+body.padrao .erp .menu button.mrapido.active{background:var(--f-active,rgb(var(--ar) / 12%));color:var(--text);box-shadow:inset 3px 0 var(--ec-cor,#06b6d4)}
 
 /* Rodapé fixo: Academia, Ajuda e suporte, Parâmetros e o aviso de direitos. */
 body.padrao .side-rodape{flex-shrink:0;border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
@@ -85,6 +85,10 @@ body.padrao .agora-vazio{display:flex;gap:12px;align-items:center;padding:6px 2p
 body.padrao .agora-vazio>span{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--green);background:color-mix(in srgb,var(--green) 15%,transparent)}
 body.padrao .linklike{border:0;background:none;padding:0;color:var(--accent,#6ea8ff);text-decoration:underline;cursor:pointer;font:inherit}
 body.padrao .agora-mais{margin:8px 0 0}
+body.padrao details.agora-mais>summary{cursor:pointer;width:max-content;padding:4px 2px;font-size:13px;font-weight:600;color:var(--ec-texto,var(--text))}
+body.padrao details.agora-mais>.agora-l{margin-top:8px}
+body.padrao .agora-v{flex:none;font-style:normal;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
+body.padrao .agora-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* ───── Entrada em cascata ao abrir a tela ───── */
 @keyframes pdEntra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -114,8 +118,8 @@ body.padrao th.pd-ord{cursor:pointer;user-select:none;white-space:nowrap}
 body.padrao th.pd-ord:hover{color:var(--text)}
 body.padrao th.pd-ord::after{content:'';display:inline-block;width:0;height:0;margin-left:6px;vertical-align:middle;border:4px solid transparent;opacity:0}
 body.padrao th.pd-ord:hover::after{opacity:.4;border-top-color:currentColor;border-bottom:0}
-body.padrao th.pd-ord[aria-sort=ascending]::after{opacity:1;border-bottom:5px solid var(--ec-cor,#f8a13f);border-top:0}
-body.padrao th.pd-ord[aria-sort=descending]::after{opacity:1;border-top:5px solid var(--ec-cor,#f8a13f);border-bottom:0}
+body.padrao th.pd-ord[aria-sort=ascending]::after{opacity:1;border-bottom:5px solid var(--ec-cor,#06b6d4);border-top:0}
+body.padrao th.pd-ord[aria-sort=descending]::after{opacity:1;border-top:5px solid var(--ec-cor,#06b6d4);border-bottom:0}
 body.padrao #view tr.pd-fora{display:none}
 body.exp-tudo #view tr.pd-fora,body.exp-imprimindo #view tr.pd-fora{display:revert!important}
 body.exp-imprimindo .pd-pager,body.exp-imprimindo .pd-avisos{display:none!important}
@@ -125,11 +129,11 @@ body.padrao .pd-pager button[disabled]{opacity:.4;cursor:default}
 
 /* ───── Ajuda: o capítulo da Academia ───── */
 body.padrao .pd-academia{margin-top:14px}
-body.padrao .pd-acad-link{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--ec-cor,#f8a13f) 7%,var(--panel2));color:var(--text);text-decoration:none}
-body.padrao .pd-acad-link:hover{border-color:color-mix(in srgb,var(--ec-cor,#f8a13f) 50%,var(--line))}
+body.padrao .pd-acad-link{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--ec-cor,#06b6d4) 7%,var(--panel2));color:var(--text);text-decoration:none}
+body.padrao .pd-acad-link:hover{border-color:color-mix(in srgb,var(--ec-cor,#06b6d4) 50%,var(--line))}
 body.padrao .pd-acad-link span:last-child{display:flex;flex-direction:column}
 body.padrao .pd-acad-link small{color:var(--muted)}
-body.padrao .pd-acad-n{flex:none;font-size:11px;font-weight:700;padding:4px 8px;border-radius:8px;background:color-mix(in srgb,var(--ec-cor,#f8a13f) 20%,transparent);color:var(--text)}
+body.padrao .pd-acad-n{flex:none;font-size:11px;font-weight:700;padding:4px 8px;border-radius:8px;background:color-mix(in srgb,var(--ec-cor,#06b6d4) 20%,transparent);color:var(--text)}
 body.padrao .pd-acad-n .icon{width:16px;height:16px}
 body.padrao .pd-atalhos{margin:10px 0 0;font-size:12px;color:var(--muted)}
 body.padrao .pd-atalhos kbd{font-size:11px;padding:0 5px;border:1px solid var(--line);border-radius:5px;background:var(--panel2)}
@@ -143,9 +147,9 @@ body.padrao .pd-aviso-urgente{background:#ffe1e1;color:#5c0b0b}
 body.padrao .pd-aviso-x{border:0;background:transparent;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:0 4px}
 
 /* ───── Acessibilidade ───── */
-body.padrao .pd-pular{position:fixed;left:12px;top:-60px;z-index:100;padding:8px 14px;border-radius:8px;background:var(--panel);color:var(--text);border:2px solid var(--ec-foco,#f8a13f);text-decoration:none;font-weight:600}
+body.padrao .pd-pular{position:fixed;left:12px;top:-60px;z-index:100;padding:8px 14px;border-radius:8px;background:var(--panel);color:var(--text);border:2px solid var(--ec-foco,#0e7490);text-decoration:none;font-weight:600}
 body.padrao .pd-pular:focus{top:12px}
-body.padrao :is(button,a,[tabindex],input,select,textarea,th.pd-ord):focus-visible{outline:2px solid var(--ec-foco,#f8a13f);outline-offset:2px}
+body.padrao :is(button,a,[tabindex],input,select,textarea,th.pd-ord):focus-visible{outline:2px solid var(--ec-foco,#0e7490);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){body.padrao *,body.padrao *::before,body.padrao *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
 /* ───── Celular ───── */
@@ -163,3 +167,72 @@ body.padrao :is(button,a,[tabindex],input,select,textarea,th.pd-ord):focus-visib
 
 /* O último item clicado no menu lateral fica com um destaque suave ("usado agora"), até o próximo clique no menu. */
 body.padrao .erp .side .pd-recente:not(.active),body.padrao .erp aside .pd-recente:not(.active){background:color-mix(in srgb,var(--text) 6%,transparent)!important;border-radius:8px}
+
+/* ───── Menu no topo (11/12/2026, pedido do dono: "compra store ainda tem o menu na lateral, padronize!") ─────
+   O mesmo desenho do menu no topo da casca dos outros Jarvis (kit/casca.css › .cs-menu-topo): na tela larga a lateral
+   vira a linha do alto (a marca, as abas com o nome curto e o número do que pede atenção) e as ações do cabeçalho
+   (busca, ajuda, Novo, avisos, usuário) ficam na mesma linha, à direita. A lista de cada aba abre suspensa, com os
+   módulos lado a lado. Abaixo de 1280 px, a lateral de sempre (web/erp.js › emTopo). */
+@media (min-width:1280px){
+ body.padrao .erp.topo{display:block;--topo-h:60px}
+ body.fiori.padrao .erp.topo>aside.side,body.padrao .erp.topo>aside.side{position:sticky;top:0;z-index:40;display:flex;flex-direction:row;align-items:center;gap:2px;width:auto;height:var(--topo-h);padding:0 20px;overflow:visible;transform:none;border-right:0;border-bottom:1px solid var(--line);border-radius:0;background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);box-shadow:inset 0 2px 0 var(--ec-cor),0 1px 0 rgb(0 0 0 / 3%)}
+ body.fiori.padrao .erp.topo .sidebrand{flex:none;width:auto;max-width:230px;margin:0 12px 0 0;padding:0;min-height:0;border:0;gap:10px}
+ body.fiori.padrao .erp.topo .sidebrand img,body.fiori.padrao .erp.topo .sidelogo{height:32px}
+ body.fiori.padrao .erp.topo .sidebrand small{display:none}
+ body.padrao .erp.topo .side .menu.mtopo-nav{flex:0 1 auto;display:flex;flex-direction:row;align-items:center;gap:2px;min-width:0;margin:0;padding:0;overflow:visible}
+ body.padrao .erp.topo .mtopo{position:relative}
+ body.padrao .erp.topo .menu button.mtopo-cab{display:flex;align-items:center;gap:6px;width:auto;height:36px;padding:0 12px;border-radius:999px;font-size:14px;font-weight:560;color:var(--muted);white-space:nowrap;background:transparent;border:0;box-shadow:none}
+ body.padrao .erp.topo .menu button.mtopo-cab span{flex:none;overflow:visible}
+ body.padrao .erp.topo .menu button.mtopo-cab .icon{display:none}
+ body.padrao .erp.topo .mtopo[data-mtopo-aba="favs"] .mtopo-cab .icon:first-child{display:inline-block;width:14px!important;height:14px!important;color:var(--gold);fill:currentColor}
+ body.padrao .erp.topo .menu button.mtopo-cab:hover,body.padrao .erp.topo .mtopo.aberta>.mtopo-cab{background:var(--f-hover,var(--panel2));color:var(--text)}
+ body.padrao .erp.topo .mtopo.atual>.mtopo-cab{background:color-mix(in srgb,var(--ec-cor) 15%,transparent);color:var(--ec-texto,var(--text))}
+ body.padrao .mtopo-selo{font-style:normal;font-size:10.5px;font-weight:700;min-width:20px;padding:1px 6px;border-radius:999px;text-align:center;background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+ body.padrao .erp.topo .mtopo-lista{position:absolute;top:calc(100% + 11px);left:0;z-index:50;min-width:260px;max-height:calc(100vh - var(--topo-h) - 28px);overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 18px 44px rgb(0 0 0 / 18%),0 2px 8px rgb(0 0 0 / 8%);animation:pd-topo .14s ease-out}
+ body.padrao .erp.topo .mtopo-lista[hidden]{display:none}
+ body.padrao .mtopo-cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,270px);gap:4px 16px;align-items:start}
+ body.padrao .mtopo-mod-cab{display:flex;align-items:center;gap:8px;padding:4px 8px 8px;margin-bottom:4px;border-bottom:1px solid var(--line);font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+ body.padrao .mtopo-mod-cab .icon{width:14px!important;height:14px!important;color:var(--ec-texto,var(--muted))}
+ body.padrao .mtopo-bloco .mtopo-mod-cab .icon{color:var(--gold);fill:currentColor}
+ body.padrao .mtopo-mod.cur .mtopo-mod-cab{color:var(--text)}
+ body.padrao .mtopo-grp{padding:9px 8px 3px;font-size:11.5px;font-weight:600;color:var(--muted)}
+ /* Aba de um módulo só: os grupos em 2 ou 3 colunas (pedido do dono em 11/12/2026: separar melhor os menus) */
+ body.padrao .mtopo-cols.um{grid-auto-columns:auto}
+ body.padrao .mtopo-gcols{column-gap:16px}
+ body.padrao .mtopo-gcols.c2{columns:2;width:500px}
+ body.padrao .mtopo-gcols.c3{columns:3;width:750px}
+ body.padrao .mtopo-g{break-inside:avoid;padding-bottom:4px}
+ body.padrao .mtopo-g>.mtopo-grp:first-child{padding-top:4px}
+ body.padrao .erp.topo .mtopo-lista .menu button,body.padrao .erp.topo .mtopo-lista button[data-nav]{display:flex;align-items:center;gap:9px;width:100%;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:13.5px;font-weight:450;box-shadow:none;text-align:left}
+ body.padrao .erp.topo .mtopo-lista button[data-nav] .icon{width:16px!important;height:16px!important;color:var(--muted);flex:none}
+ body.padrao .erp.topo .mtopo-lista button[data-nav] span{flex:1;min-width:0;white-space:normal;overflow:visible;line-height:1.3}
+ body.padrao .erp.topo .mtopo-lista button[data-nav]:hover{background:var(--f-hover,var(--panel2))}
+ body.padrao .erp.topo .mtopo-lista button[data-nav].active{background:color-mix(in srgb,var(--ec-cor) 14%,transparent);color:var(--ec-texto,var(--text));font-weight:600}
+ body.padrao .erp.topo .mtopo-lista button[data-nav].active .icon{color:inherit}
+ body.padrao .erp.topo .mtopo-lista button.mrapido span{display:flex;flex-direction:column;line-height:1.2}
+ body.padrao .erp.topo .mtopo-lista .navcount{margin-left:auto}
+ body.padrao .mtopo-vazio{max-width:300px;margin:4px;font-size:13px;line-height:1.5;color:var(--muted)}
+ /* as ações do cabeçalho na mesma linha das abas, à direita */
+ body.fiori.padrao .erp.topo>main>header{position:sticky;top:0;z-index:41;height:var(--topo-h);margin-top:calc(-1 * var(--topo-h));padding:0 20px;background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none;justify-content:flex-end}
+ body.fiori.padrao .erp.topo>main>header>*{pointer-events:auto}
+ body.fiori.padrao .erp.topo>main>header .mobilemenu{display:none}
+ body.fiori.padrao .erp.topo .searchbox{flex:none;width:auto;max-width:none;margin-left:auto}
+ body.fiori.padrao .erp.topo .searchbox>span{display:none}
+ body.fiori.padrao .erp.topo>main>header .hdrright{margin-left:8px!important;flex:none}
+ body.padrao .erp.topo .content{max-width:none}
+ body.padrao .topo-autoria .side-autoria{margin:10px 0 0;padding:0;font-size:11px;color:var(--muted);text-align:center}
+}
+/* sem lugar para o nome da empresa e o selo da base nas telas de 1280 a 1535 px: fica a marca */
+@media (min-width:1280px) and (max-width:1535px){
+ body.fiori.padrao .erp.topo .sidebrand>span{display:none}
+ body.fiori.padrao .erp.topo .hdrright .demo{display:none}
+ /* as 8 abas (desde 11/12/2026) cabem ao lado da busca: abas mais justas e Favoritos só com a estrela */
+ body.padrao .erp.topo .menu button.mtopo-cab{padding:0 9px;font-size:13.5px}
+ body.padrao .erp.topo .mtopo[data-mtopo-aba="favs"] .mtopo-cab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
+/* de 1536 a 1799 px o nome da empresa volta ao lado da marca: as abas continuam justas para caberem as 8 */
+@media (min-width:1536px) and (max-width:1799px){
+ body.padrao .erp.topo .menu button.mtopo-cab{padding:0 9px;font-size:13.5px}
+ body.padrao .erp.topo .mtopo[data-mtopo-aba="favs"] .mtopo-cab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
+@keyframes pd-topo{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}

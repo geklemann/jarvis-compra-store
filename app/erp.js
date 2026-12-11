@@ -41,9 +41,9 @@ const MODS=[
  {id:'ini',ic:'home',t:'Início',grupos:[['Início',['resumo','pending']]]},
  {id:'atd',ic:'headset',t:'Atendimento',grupos:[['Central de atendimento',['atendimento']],['Pós-venda',['devolucoes']],['Satisfação do cliente',['cx']]]},
  {id:'ven',ic:'link',t:'Vendas',grupos:[['Desempenho',['dashboard','metas']],['Vendas diretas e B2B',['vendadireta','b2b']],['Produtos e regiões',['produtos','estados','clientes']],['Faturamento e repasses',['faturamento','reconcile','closing']]]},
- {id:'est',ic:'box',t:'Estoque',grupos:[['Posição e reposição',['estoque','estcompras','estparado','pedcompra','sazonal','travaestoque']],['Operação do galpão',['chegada','movestoque','inventario','separacao','conferencia']]]},
+ {id:'est',ic:'box',t:'Estoque',grupos:[['Posição do estoque',['estoque','estparado','sazonal','travaestoque']],['Compras e reposição',['estcompras','pedcompra']],['Operação do galpão',['chegada','movestoque','inventario','separacao','conferencia']]]},
  {id:'imp',ic:'ship',t:'Importações',grupos:[['Processos',['importacoes']],['Itens importados',['impitens']],['Financeiro',['imppag']]]},
- {id:'fin',ic:'wallet',t:'Financeiro',grupos:[['A pagar',['pagar','compras','fixas']],['A receber',['receber']],['Bancos',['tesouraria','concbanco','sispag']],['Caixa',['fluxo','agenda']]]},
+ {id:'fin',ic:'wallet',t:'Financeiro',grupos:[['A pagar',['pagar','compras']],['A receber',['receber']],['Bancos',['tesouraria','concbanco','sispag']],['Caixa',['fluxo']]]},
  {id:'orc',ic:'target',t:'Orçamento',grupos:[['Planejar',['orcvisao','orcpremissas','orcreceitas','orcdespesas','orcpessoal','orcinvest']],['Acompanhamento',['orcdre','orccaixa','orcamento']]]},
  {id:'fis',ic:'receipt',t:'Fiscal',grupos:[['Notas fiscais',['nfemitir','nfnotas','nfdevolucao','nfrecebidas']],['Tributos',['difal']],['Configuração fiscal',['parametros','nfconfig']]]},
  {id:'crm',ic:'heart',t:'CRM',grupos:[['Clientes',['crm','crmclientes']],['Relacionamento',['crmacoes','crmfases','crmreguas']],['Produtos e regiões',['crmprodutos','crmgeo']]]},
@@ -53,15 +53,30 @@ const MODS=[
  {id:'pes',ic:'wallet',t:'Folha',grupos:[['Painel',['folhapainel']],['Cadastros',['pscolab','psprolabore']],['Folha de pagamento',['folha','psferias','psresc','psesocial']],['Ponto',['ponto']]]},
 {id:'rel',ic:'print',t:'Relatórios',grupos:[['Relatórios',['relfin','reports','diagnostico','alertasrel','cancelados','relshopee','saldosreceber']]]}];
 // Seções da lateral (padrão de qualidade Jarvis, pedido do dono em 26/11/2026, com o Jarvis Reforma como referência):
-// poucos grupos por tarefa, o uso do dia a dia aberto ao entrar; dentro de cada seção os módulos continuam em ordem
+// os módulos por assunto, o uso do dia a dia aberto ao entrar; dentro de cada seção os módulos continuam em ordem
 // alfabética (ordenarMenus) e com os mesmos grupos e telas de antes. Módulo que nenhuma seção cita vai para a última
 // (nada some). Início fica no topo, fora das seções. Cores: as suaves do tema (azul, verde, ouro, roxo, cinza).
+// Desde 11/12/2026 (pedido do dono: "ficaram muitos menus juntos… separar o menu chamado Vendas, Financeiro, Fiscal",
+// e ele escolheu o meio-termo de 8 abas) as 5 seções por tarefa viraram 8 por assunto, sem misturar: Vendas (com o
+// Atendimento e o pós-venda), Estoque e compras (com as Importações), Financeiro, Fiscal, Preços, Clientes (o CRM),
+// Gestão (como estava) e Cadastros (com a Folha). Só o agrupamento mudou: os módulos, as telas e as permissões
+// (Perfis, por módulo) são os mesmos.
 const SECOES=[
- {id:'dia',t:'Dia a dia',ic:'clock',cor:'azul',aberto:true,mods:['atd','ven','est']},
- {id:'din',t:'Dinheiro e impostos',ic:'wallet',cor:'verde',aberto:true,mods:['fin','fis','pre']},
- {id:'cli',t:'Clientes e compras',ic:'heart',cor:'roxo',mods:['crm','imp']},
- {id:'ges',t:'Gestão e resultado',ic:'chart',cor:'ouro',mods:['orc','res','rel']},
- {id:'cfg',t:'Cadastros e equipe',ic:'folder',cor:'cinza',mods:['cad','pes']}];
+ {id:'ven',t:'Vendas e atendimento',curto:'Vendas',ic:'link',cor:'azul',aberto:true,mods:['ven','atd']},
+ {id:'est',t:'Estoque e compras',ic:'box',cor:'azul',aberto:true,mods:['est','imp']},
+ {id:'fin',t:'Financeiro',ic:'wallet',cor:'verde',aberto:true,mods:['fin']},
+ {id:'fis',t:'Fiscal',ic:'receipt',cor:'verde',mods:['fis']},
+ {id:'pre',t:'Preços e margem',curto:'Preços',ic:'tag',cor:'ouro',mods:['pre']},
+ {id:'cli',t:'Clientes (CRM)',curto:'Clientes',ic:'heart',cor:'roxo',mods:['crm']},
+ {id:'ges',t:'Gestão e resultado',curto:'Gestão',ic:'chart',cor:'ouro',mods:['orc','res','rel']},
+ {id:'cfg',t:'Cadastros e equipe',curto:'Cadastros',ic:'folder',cor:'cinza',mods:['cad','pes']}];
+// O menu no topo (pedido do dono em 11/12/2026: "compra store ainda tem o menu na lateral, padronize!", o mesmo layout de
+// todos os Jarvis): na tela larga (a mesma largura da casca, comum/casca/menu_topo.js › LARGURA_TOPO) a lateral vira a
+// linha do alto, cada seção é uma aba com o nome curto e a lista abre suspensa embaixo, com os módulos lado a lado. Abaixo
+// dessa largura (e no celular) a lateral continua como era. abaTopo: a aba aberta (some ao trocar de tela).
+const LARGURA_TOPO=1280,MQ_TOPO=`(min-width:${LARGURA_TOPO}px)`;
+const emTopo=()=>{try{return !!window.matchMedia?.(MQ_TOPO).matches}catch{return false}};
+let abaTopo=null;
 // Os módulos de cada seção, na ordem do menu (MODS já em ordem alfabética), com os que sobraram na última.
 function secoesComMods(lista=MODS){ordenarMenus();const usados=new Set(['ini']);const out=SECOES.map(s=>({...s,modulos:lista.filter(m=>s.mods.includes(m.id)&&!usados.has(m.id)&&usados.add(m.id))}));
  const resto=lista.filter(m=>!usados.has(m.id));if(resto.length)out[out.length-1].modulos.push(...resto);return out}
@@ -104,7 +119,7 @@ function avisos(){const c=contagens(),s=l=>money(round(l.reduce((a,t)=>a+saldoT(
  if(c.extrato)out.push(['info','swap',`${c.extrato} movimento(s) do extrato a conciliar`,'Conciliação bancária','concbanco']);
  if(c.notas)out.push(['info','receipt',`${c.notas} nota(s) de entrada nova(s)`,'Confira categorias e vencimentos','compras']);
  if(c.acessos)out.push(['warn','users',`${c.acessos} pedido(s) de acesso`,'Equipe e acessos','equipe']);
- out.push(...(window.Suporte?.avisos?.()||[]),...(window.Atendimento?.avisos?.()||[]),...(window.Estoque?.avisos?.()||[]),...(window.Faturamento?.avisos?.()||[]),...(window.Devolucoes?.avisos?.()||[]),...(window.NfDevolucao?.avisos?.()||[]),...(window.Difal?.avisos?.()||[]),...(window.Orcamento?.avisos?.()||[]),...(window.Margem?.avisos?.()||[]),...(window.Pagamentos?.avisos?.()||[]),...(window.ContasFixas?.avisos?.()||[]),...(window.Receber?.avisos?.()||[]),...(window.NfRecebidas?.avisos?.()||[]),...(window.Resumo?.avisos?.()||[]),...(window.Ponto?.avisos?.()||[]));
+ out.push(...(window.Suporte?.avisos?.()||[]),...(window.Atendimento?.avisos?.()||[]),...(window.Estoque?.avisos?.()||[]),...(window.Faturamento?.avisos?.()||[]),...(window.Devolucoes?.avisos?.()||[]),...(window.NfDevolucao?.avisos?.()||[]),...(window.Difal?.avisos?.()||[]),...(window.Orcamento?.avisos?.()||[]),...(window.Margem?.avisos?.()||[]),...(window.Pagamentos?.avisos?.()||[]),...(window.NfRecebidas?.avisos?.()||[]),...(window.Resumo?.avisos?.()||[]),...(window.Ponto?.avisos?.()||[]));
  return out}
 
 let paginaAnterior=null;
@@ -140,7 +155,7 @@ function primeiraTela(mid,grupo=null,vis=telaNoMenu){const m=MODS.find(x=>x.id==
 const grupoDe=p=>{for(const m of MODS)for(const [t,l] of m.grupos)if(l.includes(p))return m.id+':'+t;return null};
 // A lista de um grupo do menu só anima quando ele abre: redesenhar a tela (marcar uma caixa) não a faz piscar.
 const grpVisto=new Map();let grpGeracao=0;const grpNovo=k=>{const n=grpVisto.get(k)!==grpGeracao-1;grpVisto.set(k,grpGeracao);return n?' novo':''};
-shell=function(){grpGeracao++;ordenarMenus();if(crmCobre(page))page=DUP_CRM[page];if(page==='pessoas')page='pscolab';{const mp=modDe(page);if(window.Perfis&&((mp&&!Perfis.moduloVisivel(mp))||Perfis.paginaVisivel?.(page)===false)){if(page!==paginaAnterior&&typeof toast==='function')try{toast('Sem acesso a esta tela. Peça ao administrador para liberar o seu acesso em Equipe e acessos.')}catch{/* ok */}page=Perfis.inicio()}}const pm=modDe(page);if(pm)modAtual=pm;if(page!==paginaAnterior){paginaAnterior=page;contarUso(page);menuSel=null;grupoAberto.clear();menuFechado.delete(grupoDe(page))}const M=MODS.find(m=>m.id===modAtual)||MODS[0],cur=nomePag(page),av=avisos(),modCrumb=page==='lancamento'?MODS.find(m=>m.id==='fin'):platforms[page]?MODS.find(m=>m.id==='ven'):MODS.find(m=>m.grupos.some(([,l])=>l.includes(page)));
+shell=function(){grpGeracao++;ordenarMenus();if(crmCobre(page))page=DUP_CRM[page];if(page==='pessoas')page='pscolab';{const mp=modDe(page);if(window.Perfis&&((mp&&!Perfis.moduloVisivel(mp))||Perfis.paginaVisivel?.(page)===false)){if(page!==paginaAnterior&&typeof toast==='function')try{toast('Sem acesso a esta tela. Peça ao administrador para liberar o seu acesso em Equipe e acessos.')}catch{/* ok */}page=Perfis.inicio()}}const pm=modDe(page);if(pm)modAtual=pm;if(page!==paginaAnterior){paginaAnterior=page;contarUso(page);menuSel=null;abaTopo=null;grupoAberto.clear();menuFechado.delete(grupoDe(page))}const topo=emTopo();const M=MODS.find(m=>m.id===modAtual)||MODS[0],cur=nomePag(page),av=avisos(),modCrumb=page==='lancamento'?MODS.find(m=>m.id==='fin'):platforms[page]?MODS.find(m=>m.id==='ven'):MODS.find(m=>m.grupos.some(([,l])=>l.includes(page)));
  const favs=favoritos();
  const item=id=>{const n=navItems.find(x=>x[0]===id);if(!n)return '';const c=contagens();const badge=id==='pagar'&&c.vencidos.length?c.vencidos.length:id==='concbanco'&&c.extrato?c.extrato:id==='equipe'&&c.acessos?c.acessos:id==='atendimento'?(window.Atendimento?.abertos?.()||0):0;
   const bloq=telaBloq(id);
@@ -160,23 +175,51 @@ shell=function(){grpGeracao++;ordenarMenus();if(crmCobre(page))page=DUP_CRM[page
   const bloco=(cls,rot,ic,l)=>l.length?`<div class="mbloco ${cls}" role="group" aria-label="${rot}"><span class="mbloco-rot">${ico(ic,13)}${rot}</span>${l.join('')}</div>`:'';
   const c=contagens(),selo=id=>id==='pagar'?c.vencidos.length:id==='concbanco'?c.extrato:id==='equipe'?c.acessos:id==='atendimento'?(window.Atendimento?.abertos?.()||0):0;
   const sec=s=>{if(!s.modulos.length)return '';const aberta=secaoAberta(s,estado,M.id),ids=s.modulos.flatMap(m=>estrutura(m,telaExiste).ids),n=ids.reduce((a,id)=>a+(selo(id)||0),0);
-   return `<div class="msecao t-${s.cor}${aberta?'':' fechada'}" data-msecao="${s.id}"><button type="button" class="msec-cab" data-msec="${s.id}" id="msec-b-${s.id}" aria-expanded="${aberta}" aria-controls="msec-${s.id}"><span class="msec-ic" aria-hidden="true">${ico(s.ic,15)}</span><span class="msec-txt"><span class="msec-tit">${esc(s.t)}</span><span class="msec-res" aria-hidden="true">${esc(s.modulos.map(m=>m.t).join(', '))}</span></span>${n?`<b class="msec-selo" title="${n} pedem atenção">${n>99?'99+':n}</b>`:''}${ico('chev',13)}</button><div class="msec-lista" id="msec-${s.id}" role="group" aria-labelledby="msec-b-${s.id}"${aberta?'':' hidden'}>${s.modulos.map(modHTML).join('')}</div></div>`};
+   return `<div class="msecao t-${s.cor}${aberta?'':' fechada'}" data-msecao="${s.id}"><button type="button" class="msec-cab" data-msec="${s.id}" id="msec-b-${s.id}" aria-expanded="${aberta}" aria-controls="msec-${s.id}"><span class="msec-ic" aria-hidden="true">${ico(s.ic,15)}</span><span class="msec-txt"><span class="msec-tit">${esc(s.t)}</span>${s.modulos.length>1?`<span class="msec-res" aria-hidden="true">${esc(s.modulos.map(m=>m.t).join(', '))}</span>`:''}</span>${n?`<b class="msec-selo" title="${n} pedem atenção">${n>99?'99+':n}</b>`:''}${ico('chev',13)}</button><div class="msec-lista" id="msec-${s.id}" role="group" aria-labelledby="msec-b-${s.id}"${aberta?'':' hidden'}>${s.modulos.map(modHTML).join('')}</div></div>`};
   return ini.map(modHTML).join('')+bloco('mfavs','Favoritos','estrela',fl)+bloco('musados','Mais usados por você','clock',ul)+secs.map(sec).join('')};
+ // O menu no topo (tela larga): Início, Favoritos (com os mais usados) e as seções viram abas; a lista de cada seção
+ // mostra os módulos lado a lado, cada um com a tela principal e os grupos de telas, todos abertos (nada some).
+ const navTopo=()=>{const vis=MODS.filter(modExiste),ini=vis.find(m=>m.id==='ini'),secs=secoesComMods(vis.filter(m=>m.id!=='ini'));
+  const c=contagens(),selo=id=>id==='pagar'?c.vencidos.length:id==='concbanco'?c.extrato:id==='equipe'?c.acessos:id==='atendimento'?(window.Atendimento?.abertos?.()||0):0;
+  const aba=(id,rot,ic,corpo,{atual=false,n=0,cor='',titulo=rot}={})=>{const ab=abaTopo===id;
+   return `<div class="mtopo${ab?' aberta':''}${atual?' atual':''}${cor?` t-${cor}`:''}" data-mtopo-aba="${id}"><button type="button" class="mtopo-cab" data-mtopo="${id}" id="mtopo-b-${id}" aria-expanded="${ab}" aria-controls="mtopo-${id}" title="${esc(titulo)}">${ico(ic,15)}<span>${esc(rot)}</span>${n?`<b class="mtopo-selo" aria-label="${n} pedem atenção">${n>99?'99+':n}</b>`:''}${ico('chev',11)}</button><div class="mtopo-lista" id="mtopo-${id}" role="group" aria-labelledby="mtopo-b-${id}"${ab?'':' hidden'}>${corpo}</div></div>`};
+  const col=m=>{const e=estrutura(m,telaExiste),mb=modBloq(m);if(!e.ids.length&&!m.plataformas)return '';
+   return `<div class="mtopo-mod${m.id===M.id?' cur':''}"><div class="mtopo-mod-cab">${ico(m.ic,15)}<span>${esc(m.t)}</span>${mb?`<i class="navlock" aria-label="sem acesso">${ico('lock',13)}</i>`:''}</div>${e.principal?item(e.principal):''}${e.grupos.map(([t,l])=>(e.grupos.length>1||e.principal)&&t!==m.t?`<div class="mtopo-grp">${esc(t)}</div>${l.map(item).join('')}`:l.map(item).join('')).join('')}${m.plataformas?Object.keys(platforms).map(p=>`<div class="mlinha"><button data-nav="${p}" class="${page===p?'active':''}"${page===p?' aria-current="page"':''}><span class="platdot" style="background:${platforms[p].color}"></span><span>${p}</span></button></div>`).join(''):''}</div>`};
+  // Aba de um módulo só (Financeiro, Fiscal, Preços, Clientes): o nome uma vez no alto e os grupos lado a lado, em 2 ou 3
+  // colunas equilibradas (cada grupo inteiro numa coluna), em vez de uma coluna comprida. Com menos de 3 grupos, a coluna de sempre.
+  const colLarga=m=>{const e=estrutura(m,telaExiste),mb=modBloq(m);if(e.grupos.length+(e.principal?1:0)<3||m.plataformas)return col(m);
+   const linhas=(e.principal?1:0)+e.grupos.reduce((a,[,l])=>a+1+l.length,0),n=linhas>15?3:2;
+   const g=(t,l)=>`<div class="mtopo-g">${t?`<div class="mtopo-grp">${esc(t)}</div>`:''}${l.map(item).join('')}</div>`;
+   return `<div class="mtopo-mod mtopo-largo${m.id===M.id?' cur':''}"><div class="mtopo-mod-cab">${ico(m.ic,15)}<span>${esc(m.t)}</span>${mb?`<i class="navlock" aria-label="sem acesso">${ico('lock',13)}</i>`:''}</div><div class="mtopo-gcols c${n}">${e.principal?g('',[e.principal]):''}${e.grupos.map(([t,l])=>g(t,l)).join('')}</div></div>`};
+  const idsDe=ms=>ms.flatMap(m=>estrutura(m,telaExiste).ids);
+  const todas=new Set(idsDe(vis));
+  const linha=id=>{const n=navItems.find(x=>x[0]===id);if(!n||!todas.has(id))return '';const fav=favs.includes(id),md=MODS.find(m=>m.id===modDe(id));
+   return `<div class="mlinha${fav?' fav':''}"><button data-nav="${id}" class="mrapido${page===id?' active':''}${telaBloq(id)?' bloqueado':''}"${page===id?' aria-current="page"':''}>${ico(n[1],16)}<span>${esc(n[2])}<small>${esc(md?.t||'')}</small></span></button><button type="button" class="mfav" data-mfav="${id}" aria-pressed="${fav}" aria-label="${esc(fav?`Tirar ${n[2]} dos favoritos`:`Marcar ${n[2]} como favorito`)}" title="${fav?'Tirar dos favoritos':'Marcar como favorito'}">${ico('estrela',13)}</button></div>`};
+  const fl=favs.map(linha).filter(Boolean),ul=maisUsados(lerLat('uso',{}),favs).map(linha).filter(Boolean);
+  const bloco=(rot,ic,l)=>l.length?`<div class="mtopo-bloco"><div class="mtopo-mod-cab">${ico(ic,14)}<span>${rot}</span></div>${l.join('')}</div>`:'';
+  const favCorpo=fl.length||ul.length?`<div class="mtopo-cols">${bloco('Favoritos','estrela',fl)}${bloco('Mais usados por você','clock',ul)}</div>`:`<p class="mtopo-vazio">Marque uma tela com a estrela (ao passar o mouse sobre ela) para ela ficar aqui. As que você mais abre aparecem sozinhas.</p>`;
+  const iniIds=ini?estrutura(ini,telaExiste).ids:[];
+  return (ini?aba('ini','Início','home',`<div class="mtopo-cols um">${col(ini)}</div>`,{atual:iniIds.includes(page)}):'')
+   +aba('favs','Favoritos','estrela',favCorpo,{cor:'ouro'})
+   +secs.filter(s=>s.modulos.length).map(s=>{const ids=idsDe(s.modulos);return aba(s.id,s.curto||s.t,s.ic,`<div class="mtopo-cols${s.modulos.length===1?' um':''}">${s.modulos.length===1?colLarga(s.modulos[0]):s.modulos.map(col).join('')}</div>`,{atual:ids.includes(page)||(platforms[page]&&s.modulos.some(m=>m.plataformas)),n:ids.reduce((a,id)=>a+(selo(id)||0),0),titulo:s.t})}).join('')};
+ // Ajuda no topo: Academia, Ajuda e suporte e Parâmetros (o rodapé da lateral) num menu "?" ao lado da busca.
+ const ajudaTopo=()=>`<button type="button" class="quiet iconbtn ajudatopo" data-erp="ajudas" aria-label="Ajuda, Academia e parâmetros" title="Ajuda, Academia e parâmetros">${ico('help',18)}</button>`;
  // Rodapé fixo da lateral (como na casca): Academia (capítulo da tela), Ajuda e suporte, Parâmetros e o aviso de direitos.
  const rodapeLateral=()=>`<div class="side-rodape"><nav class="side-rod-nav" aria-label="Ajuda e configurações"><a class="side-rod-item" href="${esc(window.AjudaLoja?.link?.()||'academia/?trilha=ecommerce')}" target="_blank" rel="noopener">${ico('livro',16)}<span>Academia</span></a><button type="button" class="side-rod-item" data-nav="suporte">${ico('help',16)}<span>Ajuda e suporte</span></button><button type="button" class="side-rod-item" data-nav="ajustes">${ico('sliders',16)}<span>Parâmetros</span></button></nav>${window.JarvisAutoriaRodape?.()||''}</div>`;
- $('#app').innerHTML=`<div class="erp">
+ $('#app').innerHTML=`<div class="erp${topo?' topo':''}">
  <aside class="side"><button class="sidebrand" data-nav="resumo" aria-label="Início"><img class="sidelogo" src="${esc(window.Marca?.logo?.()||'brand/jarvis-192.png')}" alt=""><span><strong>${emp}</strong><small>Jarvis · E-Commerce</small></span></button>
-  <button type="button" class="side-busca" data-erp="busca" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" title="Buscar tela pelo nome ou pelo que ela faz (Ctrl+K)">${ico('search',15)}<span>Buscar tela…</span><kbd>Ctrl K</kbd></button>
-  <nav class="menu" aria-label="Menu principal">${navHTML()}</nav>${rodapeLateral()}</aside>
+  ${topo?`<nav class="menu mtopo-nav" aria-label="Menu principal">${navTopo()}</nav>`:`<button type="button" class="side-busca" data-erp="busca" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" title="Buscar tela pelo nome ou pelo que ela faz (Ctrl+K)">${ico('search',15)}<span>Buscar tela…</span><kbd>Ctrl K</kbd></button>
+  <nav class="menu" aria-label="Menu principal">${navHTML()}</nav>${rodapeLateral()}`}</aside>
  <main><header><button class="quiet mobilemenu" data-action="menu" aria-label="Abrir navegação">${icon('menu')}</button>
   <button class="searchbox" data-erp="busca">${ico('search',16)}<span>Buscar pedido, nota, fornecedor, título…</span><kbd>Ctrl K</kbd></button>
-  <div class="row hdrright" style="margin-left:auto"><button class="primary newbtn" data-erp="novo">${ico('plus',16)} Novo</button><button class="quiet iconbtn" data-erp="avisos" aria-label="Avisos">${ico('bell',19)}${av.length?`<i class="belldot">${av.length}</i>`:''}</button><span class="demo">BASE OPERACIONAL</span><button class="userbtn" data-erp="usuario" aria-label="Menu do usuário"><span class="avatar">${esc(iniciais())}</span>${contagens().acessos?'<i class="userdot"></i>':''}${ico('chev',14)}</button></div></header>
+  <div class="row hdrright" style="margin-left:auto">${topo?ajudaTopo():''}<button class="primary newbtn" data-erp="novo">${ico('plus',16)} Novo</button><button class="quiet iconbtn" data-erp="avisos" aria-label="Avisos">${ico('bell',19)}${av.length?`<i class="belldot">${av.length}</i>`:''}</button><span class="demo">BASE OPERACIONAL</span><button class="userbtn" data-erp="usuario" aria-label="Menu do usuário"><span class="avatar">${esc(iniciais())}</span>${contagens().acessos?'<i class="userdot"></i>':''}${ico('chev',14)}</button></div></header>
  <div class="content"><div class="pagehead"><div><div class="crumb">${modCrumb?`${esc(modCrumb.t)} <span>›</span> `:''}${esc(cur)}</div><h1>${page==='central'?`Bom dia${window.Cloud?.session?.user?.email?'':''}`:esc(cur)}</h1><p>${subtitle()}</p></div>
   <div class="row wrap pageactions">${SEM_MES.has(page)?'':(sel=>window.Periodo?.suporta?.(page)?window.Periodo.controle(sel):sel)(`<label class="monthsel">${ico('calendar',16)}<select id="month" aria-label="Competência">${meses.map(m=>`<option value="${m}" ${month===m?'selected':''}>${mesBR(m)}</option>`).join('')}</select></label>`)}</div></div>
- ${window.Perfis?.somenteLeitura?.(page)?'<div class="notice" role="status" style="margin-bottom:12px">Você tem acesso <b>só de consulta</b> a esta tela. Para alterar algo, peça ao administrador da empresa.</div>':''}<div id="view"></div><div class="footer"><span>Jarvis</span><span><span class="dot"></span>Seu controle começa com clareza.</span></div></div></main></div>
+ ${window.Perfis?.somenteLeitura?.(page)?'<div class="notice" role="status" style="margin-bottom:12px">Você tem acesso <b>só de consulta</b> a esta tela. Para alterar algo, peça ao administrador da empresa.</div>':''}<div id="view"></div><div class="footer"><span>Jarvis</span><span><span class="dot"></span>Seu controle começa com clareza.</span></div>${topo?`<div class="topo-autoria">${window.JarvisAutoriaRodape?.()||''}</div>`:''}</div></main></div>
  <div id="erpdrop"></div>`;
  if($('#month'))$('#month').onchange=e=>{month=e.target.value;render()};
- if(page==='central')$('.pagehead h1').textContent=saudacao()};
+ if(page==='central')$('.pagehead h1').textContent=saudacao();
+ if(topo&&abaTopo){const g=document.querySelector(`.erp.topo .mtopo[data-mtopo-aba="${abaTopo}"]`);if(g)encaixarTopo(g);else abaTopo=null}};
 // Nome do usuário: o informado no cadastro; sem ele, a primeira parte do e-mail (joao.silva@… → João).
 const nomeUsuario=()=>{const u=window.Cloud?.session?.user;const n=(u?.user_metadata?.nome||'').trim();if(n)return n.split(/\s+/)[0];const e=(u?.email||'').split('@')[0].split(/[._\-0-9]/)[0];return e?e.charAt(0).toUpperCase()+e.slice(1):''};
 const iniciais=()=>{const u=window.Cloud?.session?.user,p=String(u?.user_metadata?.nome||'').trim().split(/\s+/).map(w=>w.replace(/[^\p{L}]/gu,'')).filter(Boolean);if(p.length)return (p[0][0]+(p.length>1?p[p.length-1][0]:'')).toUpperCase();const e=String(u?.email||'').split('@')[0].replace(/[^a-z]/gi,'');return (e.slice(0,2)||'?').toUpperCase()};
@@ -186,12 +229,13 @@ const saudacao=()=>{const h=new Date().getHours(),n=nomeUsuario();return `${h<12
 // Menus suspensos do cabeçalho: "+ Novo", avisos e empresa.
 function drop(html,anchor){html=String(html).replace(/<button class="dropitem" data-nav="([a-z]+)">/g,(m,id)=>window.Perfis?.paginaVisivel?.(id)===false?`<button class="dropitem bloqueado" title="Sem acesso — peça ao administrador para liberar em Equipe e acessos" data-nav="${id}">`:m);const r=anchor.getBoundingClientRect(),d=$('#erpdrop');d.innerHTML=`<div class="dropmenu" style="top:${r.bottom+8}px;--drop-top:${Math.round(r.bottom+8)}px;${r.left>innerWidth/2?`right:${Math.max(12,innerWidth-r.right)}px`:`left:${r.left}px`}">${html}</div>`}
 document.addEventListener('click',e=>{const dm=e.target.closest('.dropmenu');const b=e.target.closest('[data-erp]');if(!dm&&!b)$('#erpdrop')&&($('#erpdrop').innerHTML='');
- if(dm&&e.target.closest('[data-nav],[data-erp-go]'))setTimeout(()=>$('#erpdrop').innerHTML='',0);
+ if(dm&&e.target.closest('[data-nav],[data-erp-go],a[href]'))setTimeout(()=>$('#erpdrop').innerHTML='',0);
  if(!b)return;const a=b.dataset.erp;
  if(a==='novo')drop([['lancamento','wallet','Lançamento a pagar','Despesa, boleto, contrato, parcelado ou recorrente'],['@extrato','upload','Importar extrato bancário','OFX ou planilha do internet banking'],['@forn','users','Fornecedor','Ficha de cadastro'],['@conta','bank','Conta bancária','Cadastro de conta ou carteira'],['imports','file','Importar relatório de vendas','CSV, Excel ou PDF'],['contabil','book','Balancete do escritório','PDF ou Excel → DRE']].map(([k,ic,t,s])=>`<button class="dropitem" ${k.startsWith('@')?`data-erp-go="${k}"`:`data-nav="${k}"`}>${ico(ic,18)}<span><strong>${t}</strong><small>${s}</small></span></button>`).join('')+'<input type="file" id="erpExtrato" accept=".ofx,.OFX,.csv,.xlsx,.xls" multiple hidden>',b);
  if(a==='avisos'){const av=avisos();drop(`<div class="drophead">Avisos</div>${av.map(([tom,ic,t,s,nav])=>`<button class="dropitem" data-nav="${nav}"><span class="avico ${tom}">${ico(ic,16)}</span><span><strong>${t}</strong><small>${s}</small></span></button>`).join('')||'<p class="caption" style="padding:10px 14px">Nada pendente. ✓</p>'}`,b)}
  if(a==='empresa')drop(`<div class="drophead">${esc(window.Cloud?.wsName||'Empresa')}</div>${(window.Cloud?.workspaces||[]).length>1?Cloud.workspaces.map(w=>`<button class="dropitem" data-erp-ws="${esc(w.id)}"><span><strong>${esc(w.name)}</strong><small>${w.id===Cloud.ws?'aberta':''}</small></span></button>`).join(''):''}<button class="dropitem" data-nav="equipe">${ico('users',18)}<span><strong>Equipe e acessos</strong><small>Liberar usuários</small></span></button><button class="dropitem" data-nav="integracoes">${ico('plug',18)}<span><strong>Integrações</strong><small>Bling, marketplaces</small></span></button>`,b);
  if(a==='busca')busca();
+ if(a==='ajudas')drop(`<div class="drophead">Ajuda</div><a class="dropitem" href="${esc(window.AjudaLoja?.link?.()||'academia/?trilha=ecommerce')}" target="_blank" rel="noopener">${ico('livro',18)}<span><strong>Academia</strong><small>O capítulo que ensina esta tela</small></span></a><button class="dropitem" data-erp-f1="1">${ico('help',18)}<span><strong>Ajuda desta tela</strong><small>O guia da tela e os atalhos (F1)</small></span></button><button class="dropitem" data-nav="suporte">${ico('help',18)}<span><strong>Ajuda e suporte</strong><small>Manual completo e chamados de suporte</small></span></button><button class="dropitem" data-nav="ajustes">${ico('sliders',18)}<span><strong>Parâmetros</strong><small>Metas, prazos, limites e regras que calibram os números</small></span></button>`,b);
  if(a==='usuario'){const email=window.Cloud?.session?.user?.email||'',n=contagens().acessos,wss=window.Cloud?.workspaces||[];
   const nomeCompleto=(window.Cloud?.session?.user?.user_metadata?.nome||'').trim();drop(`<div class="userhead"><span class="avatar big">${esc(iniciais())}</span><span><strong>${esc(nomeCompleto||email||'Modo local')}</strong><small>${esc(nomeCompleto?email:'')}</small><small>${esc(window.Perfis?.nome?.()||'')} · ${esc(window.Cloud?.wsName||'')}</small></span></div>
   <button class="dropitem" data-nav="equipe">${ico('users',18)}<span><strong>Equipe e acessos</strong><small>Liberar usuários e papéis</small></span>${n?`<em class="navcount">${n}</em>`:''}</button>
@@ -249,6 +293,27 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-mgrupo]');
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-msec]');if(!b)return;e.stopImmediatePropagation();const id=b.dataset.msec,g=b.closest('.msecao'),l=g?.querySelector('.msec-lista'),nova=b.getAttribute('aria-expanded')!=='true';
  b.setAttribute('aria-expanded',String(nova));if(l)l.hidden=!nova;g?.classList.toggle('fechada',!nova);const est=lerLat('secoes',{});est[id]=nova;gravarLat('secoes',est)},true);
+// O menu no topo: a aba abre a lista (fecha as outras) sem redesenhar a tela; o clique fora, numa tela da lista ou o Esc
+// fecha. ← → andam entre as abas (levando a lista aberta junto), ↓ abre e vai à primeira tela, ↑ ↓ andam pela lista,
+// Home/End vão à primeira e à última (como comum/casca/menu_topo.js). A lista que passaria da borda da tela encosta nela.
+const abasTopo=()=>[...document.querySelectorAll('.erp.topo .mtopo')];
+function abrirAbaTopo(id,abrir){let aberta=null;for(const g of abasTopo()){const sim=abrir!==false&&g.dataset.mtopoAba===id&&(abrir===true||!g.classList.contains('aberta'));
+  g.classList.toggle('aberta',sim);const b=g.querySelector('.mtopo-cab'),l=g.querySelector('.mtopo-lista');b?.setAttribute('aria-expanded',String(sim));if(l){l.hidden=!sim;if(!sim)l.style.left=''}if(sim)aberta=g}
+ abaTopo=aberta?id:null;if(aberta)encaixarTopo(aberta);return aberta}
+function encaixarTopo(g){const l=g.querySelector('.mtopo-lista');if(!l)return;l.style.left='';const r=l.getBoundingClientRect(),fora=r.right-(innerWidth-12);if(fora>0)l.style.left=`${Math.round(-Math.min(fora,Math.max(0,r.left-12)))}px`}
+const fecharTopo=()=>{if(abaTopo||document.querySelector('.erp.topo .mtopo.aberta'))abrirAbaTopo(null,false)};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-mtopo]');if(b){e.stopImmediatePropagation();abrirAbaTopo(b.dataset.mtopo);return}
+ if(!e.target.closest('.mtopo-lista')||e.target.closest('.mtopo-lista [data-nav]'))fecharTopo()},true);
+document.addEventListener('keydown',e=>{const g=e.target.closest?.('.erp.topo .mtopo');if(!g){if(e.key==='Escape'&&abaTopo)fecharTopo();return}
+ const todas=abasTopo(),b=g.querySelector('.mtopo-cab'),itens=[...g.querySelectorAll('.mtopo-lista button[data-nav]:not(.mfav)')],foco=x=>{try{x?.focus()}catch{/* ok */}};
+ if(e.key==='Escape'){e.preventDefault();fecharTopo();foco(b);return}
+ if(e.target===b){if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const i=todas.indexOf(g),p=todas[(i+(e.key==='ArrowRight'?1:-1)+todas.length)%todas.length];if(g.classList.contains('aberta'))abrirAbaTopo(p.dataset.mtopoAba,true);foco(p.querySelector('.mtopo-cab'));return}
+  if(e.key==='ArrowDown'){e.preventDefault();abrirAbaTopo(g.dataset.mtopoAba,true);foco(itens[0])}return}
+ const i=itens.indexOf(e.target.closest('button[data-nav]'));if(i<0)return;const para={ArrowDown:Math.min(i+1,itens.length-1),ArrowUp:i-1,Home:0,End:itens.length-1}[e.key];if(para===undefined)return;e.preventDefault();foco(para<0?b:itens[para])});
+addEventListener('resize',()=>{const g=document.querySelector('.erp.topo .mtopo.aberta');if(g)encaixarTopo(g)});
+// Passou da largura (janela redimensionada, celular girado): redesenha com o menu certo.
+try{window.matchMedia?.(MQ_TOPO).addEventListener?.('change',()=>{abaTopo=null;if(document.querySelector('.erp'))render()})}catch{/* navegador antigo: fica o menu da abertura */}
+document.addEventListener('click',e=>{if(!e.target.closest('[data-erp-f1]'))return;$('#erpdrop').innerHTML='';window.AjudaLoja?.ajuda?.()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-mfav]');if(!b)return;e.stopImmediatePropagation();e.preventDefault();const id=b.dataset.mfav,agora=alternarFav(id);
  const nome=navItems.find(n=>n[0]===id)?.[2]||id;redesenhar(`[data-mfav="${CSS.escape(id)}"]`,e.detail===0);try{toast(agora?`${nome} nos favoritos`:`${nome} saiu dos favoritos`)}catch{/* ok */}},true);
 
@@ -256,7 +321,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-mfav]');if
 function projecao(dias=30){const h=hoje(),s=window.Tesouraria?.saldos()||{total:0,contas:[]};let saldo=s.total;const serie=[];
  const entradas=new Map(),saidas=new Map();const add=(m,d,v)=>m.set(d,round((m.get(d)||0)+v));
  for(const o of db.orders){if(!['A receber','Em trânsito'].includes(status(o)))continue;const falta=round(net(o)-paid(o));if(falta<=0)continue;let d=o.due||addDias(o.date,30);if(d<addDias(h,-15))continue;if(d<h)d=h;add(entradas,d,falta)}
- for(const r of window.VendaDireta?.titulos?.()||[]){if(!['aberto','parcial'].includes(r.status))continue;const f=round(Number(r.valor)-Number(r.valor_recebido||0));if(f<=0||!r.vencimento)continue;add(entradas,r.vencimento<h?h:r.vencimento,f)} // contas a receber (vendas diretas, receitas fixas)
  for(const t of abertos()){const d=t.vencimento<h?h:t.vencimento;add(saidas,d,saldoT(t))}
  for(let i=0;i<dias;i++){const d=addDias(h,i),en=entradas.get(d)||0,sa=saidas.get(d)||0;saldo=round(saldo+en-sa);serie.push({d,en,sa,saldo})}return {serie,inicial:s.total,contas:s.contas}}
 function graficoCaixa(serie){const W=900,H=260,max=Math.max(1,...serie.map(x=>Math.max(x.en,x.sa))),smin=Math.min(0,...serie.map(x=>x.saldo)),smax=Math.max(1,...serie.map(x=>x.saldo)),bw=W/serie.length;

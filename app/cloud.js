@@ -114,7 +114,7 @@ async function load(seguro){
  const next={orders:orders.map(maps.orders.fromRow),receipts:receipts.map(maps.receipts.fromRow),ledger:ledger.map(maps.ledger.fromRow),
   imports:imports.map(maps.imports.fromRow).sort((a,b)=>b.time.localeCompare(a.time)),audit:audit.map(maps.audit.fromRow).sort((a,b)=>b.time.localeCompare(a.time)),
   crm:Object.fromEntries(crm.map(c=>[c.id,{stage:c.stage,tags:c.tags||[],notes:c.notes||'',interactions:c.interactions||[]}])),
-  closures:Object.fromEntries(closures.map(c=>[c.month,c.data])),theme:window.Aparencia?.modoUsuario?.()||settings[0]?.data?.theme||db.theme||'dark',schemaVersion:2,
+  closures:Object.fromEntries(closures.map(c=>[c.month,c.data])),theme:window.Aparencia?.modoUsuario?.()||'light',schemaVersion:2,
   accLines:accLines.map(maps.accLines.fromRow),accMap:Object.fromEntries(accMap.map(a=>[a.conta,{linha:a.linha,descricao:a.descricao||''}])),accDocs:accDocs.map(maps.accDocs.fromRow),
   products:products.map(maps.products.fromRow),scenarios:scenarios.map(maps.scenarios.fromRow),payables:(await pre)[0].map(maps.payables.fromRow),bankAccounts:(await pre)[1].map(maps.bankAccounts.fromRow),bankTx:(await pre)[2].map(maps.bankTx.fromRow),cadastros:(await pre)[3].map(maps.cadastros.fromRow),
   // Notas de entrada: só leitura (a origem é o Bling), sem o JSON bruto.
@@ -195,7 +195,7 @@ async function gravarSettings(ws){
 function receberSettings(dados,versao,{enviado=snap.settings,avisar=false}={}){
  const remoto=copia({theme:dados?.theme,pricing:dados?.pricing||null,gerencial:dados?.gerencial||null}),local=settingsOf();
  const pend=diferencaMescla(enviado,local),novo=aplicarMescla(remoto,pend);
- const tema=window.Aparencia?.modoUsuario?.()||novo.theme||db.theme;
+ const tema=window.Aparencia?.modoUsuario?.()||'light'; // o modo é da pessoa; sem escolha, o claro (sistema.js › aplicarModo)
  novo.theme=tema;
  // Só troca os objetos da tela quando o conteúdo mudou (quem guardou uma referência a db.gerencial continua valendo).
  const mudou=canonico(novo)!==canonico(local);

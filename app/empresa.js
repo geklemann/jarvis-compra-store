@@ -7,9 +7,9 @@
 (()=>{
 const st={a:null,carregada:false,integ:null,membros:null};
 // Planos (os mesmos de supabase/functions/_shared/precos_jarvis.ts e do site; testes/assinatura.test.mjs confere os dois).
-const PLANOS={essencial:{nome:'Essencial',mensal:197,pedidos:1000,usuarios:3,modulos:['ini','ven','fin','cad','res','rel'],resumo:'Lucro real, conciliação, financeiro e caixa, alertas por e-mail.'},
- profissional:{nome:'Profissional',mensal:397,pedidos:3000,usuarios:null,modulos:['ini','ven','fin','cad','res','rel','atd','est','pre','fis'],resumo:'Tudo do Essencial + estoque e compras, NF-e com DIFAL e GNRE, atendimento numa fila, Ads, vigia de preços, assistente com IA.'},
- premium:{nome:'Premium',mensal:697,pedidos:8000,usuarios:null,modulos:['ini','ven','fin','cad','res','rel','atd','est','pre','fis','orc','crm','pes'],resumo:'Tudo do Profissional + contabilidade automática, orçamento e forecast, folha e ponto, CRM e B2B, diretoria no bolso, suporte prioritário.'}};
+const PLANOS={essencial:{nome:'Essencial',mensal:247,pedidos:1000,usuarios:3,modulos:['ini','ven','fin','cad','res','rel'],resumo:'Lucro real, conciliação, financeiro e caixa, alertas por e-mail.'},
+ profissional:{nome:'Profissional',mensal:497,pedidos:3000,usuarios:null,modulos:['ini','ven','fin','cad','res','rel','atd','est','pre','fis'],resumo:'Tudo do Essencial + estoque e compras, NF-e com DIFAL e GNRE, atendimento numa fila, Ads, vigia de preços, assistente com IA.'},
+ premium:{nome:'Premium',mensal:897,pedidos:8000,usuarios:null,modulos:['ini','ven','fin','cad','res','rel','atd','est','pre','fis','orc','crm','pes'],resumo:'Tudo do Profissional + contabilidade automática, orçamento e forecast, folha e ponto, CRM e B2B, diretoria no bolso, suporte prioritário.'}};
 const PAGINAS_PREMIUM=['contabauto','fechcontab','planocontas','bolso'];
 const plano={plano:'profissional',ciclo:'mensal'};
 const R=v=>typeof money==='function'?money(v):String(v);

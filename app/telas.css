@@ -1043,3 +1043,8 @@ body.light .imp-mar{--mar-a:#bfe6f7;--mar-b:#8ccbe8;--terra:#e9e2cf;--rota:#0b6f
 /* Configurações › Parâmetros (web/parametros-tela.js): as tabelas rolam dentro do cartão, sem alargar a página no celular. */
 .pagrid .pfmain{grid-template-columns:minmax(0,1fr)}@media(max-width:900px){.pfgrid.pagrid{grid-template-columns:minmax(0,1fr)}}
 .gftable td.gsit{min-width:200px;max-width:340px;white-space:normal}.gftable .cialinha{display:inline-block;max-width:210px;white-space:normal;vertical-align:middle}.gftable td:has(>.cialinha){white-space:normal;min-width:230px}
+/* Fiscal › DIFAL e GNRE › Lotes importados (web/gnre-lotes.js) */
+.gl>section.card,.gl>.grid,.gl>.notice{margin-bottom:16px}.gl .gl-filtros{margin-bottom:16px}.gl .gl-kpis{margin-bottom:16px}
+.gl .gl-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.gl .gl-chip{display:inline-flex;gap:6px;align-items:baseline;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);font-size:13px}
+.gl .gl-barra{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:end;margin-bottom:12px}.gl .gl-grade td,.gl .gl-tab td{vertical-align:top}
+.gl .gl-grade .cialinha{display:inline-block;min-width:220px}.gl .linklike{border:0;background:none;padding:0;color:var(--accent,#6ea8ff);text-decoration:underline;cursor:pointer;font:inherit}

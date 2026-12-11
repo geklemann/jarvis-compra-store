@@ -218,3 +218,11 @@ body.light .rzfoto svg{stroke:hsl(var(--h) 55% 42%)}
 
 .rzmetas{display:flex;flex-direction:column}.rzmetas .rzaneis{flex:1;align-content:center}
 body.demo-on{padding-bottom:64px}
+/* A tela inicial em 11/12/2026: os atalhos do dia a dia; a vitrine ao lado dos pedidos de hoje (3 produtos por linha) */
+.rzatalhos{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.rzatalhos .rzatalho{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;font-weight:560}
+.rzatalhos .rzatalho .icon{width:15px;height:15px;color:var(--ec-texto,var(--muted))}
+.rz .rzgrid.rzfim{align-items:start}
+.rz .rzgrid.rzfim .rzvit-g{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rz .rzgrid.rzfim .rzfeed{align-self:stretch}
+
