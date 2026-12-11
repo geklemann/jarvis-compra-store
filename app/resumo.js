@@ -213,17 +213,25 @@ function blocoVitrine(P){const l=P.vitrine;if(!l.length)return '';const mx=Math.
    <strong title="${esc(p.t)}">${esc(p.t)}</strong><div class="rzprod-n"><span>${curto(p.v)}</span><small>${p.q} un.</small></div>
    <div class="rzprod-b"><i style="width:${W(p.v/mx*100)}%"></i></div><div class="rzprod-r">${spark(p.sem,'fino')}${p.m!=null?`<span class="rzmg ${p.m<.05?'bad':p.m<.15?'warn':'ok'}" title="Margem de contribuição">${p1(p.m)}</span>`:''}</div></article>`).join('')}</div></section>`}
 
-function blocoFeed(P){const l=[...P.deHoje].reverse().slice(0,8),tot=P.deHoje.reduce((s,o)=>s+o.gross,0);
+function blocoFeed(P,max=8){const l=[...P.deHoje].reverse().slice(0,max),tot=P.deHoje.reduce((s,o)=>s+o.gross,0);
  return `<section class="card rzcard rzfeed"><div class="rzhead"><div><h3><span class="rzpulso" aria-hidden="true"></span> Pedidos de hoje</h3><p class="caption">${P.deHoje.length} pedido(s) · ${money(tot)}</p></div><button class="quiet small" data-nav="dashboard">Visão geral</button></div>
   ${l.length?`<ul class="rzfeed-l">${l.map((o,i)=>`<li style="--i:${i}">${logo(o.platform)}<div><strong>${esc(o.items?.[0]?.title||'Pedido '+o.id)}${(o.items?.length||0)>1?` <small>+${o.items.length-1}</small>`:''}</strong><small>${esc(o.platform)} · ${esc(o.state||o.customer?.state||'')}</small></div><em>${money(o.gross)}</em></li>`).join('')}</ul>`:'<div class="rzvazio"><p>Nenhum pedido hoje ainda.</p></div>'}</section>`}
 
+// Atalhos do dia a dia (pedido do dono em 11/12/2026: "melhore um pouco a tela inicial"): uma linha de botões logo abaixo
+// da abertura, só com as telas que a pessoa vê no menu (o perfil manda).
+const ATALHOS=[['nfemitir','receipt','Emitir NF-e'],['separacao','box','Separar pedidos'],['reconcile','link','Conciliar vendas'],['pagar','wallet','Contas a pagar'],['receber','wallet','Contas a receber'],['atendimento','headset','Atendimento'],['estoque','box','Posição de estoque']];
+function blocoAtalhos(){const vis=id=>window.ERP_MENU?.telaNoMenu?window.ERP_MENU.telaNoMenu(id):true,l=ATALHOS.filter(([id])=>vis(id));
+ return l.length?`<div class="rzatalhos" role="group" aria-label="Atalhos do dia a dia">${l.map(([id,ic,t])=>`<button class="small rzatalho" data-nav="${id}">${icon(ic)}<span>${esc(t)}</span></button>`).join('')}</div>`:''}
+
+// Desde 11/12/2026 o "O que fazer primeiro" entrou no "O que fazer agora" (uma lista só, sem repetir, com o valor em jogo:
+// agora.js recebe as ações pelo `acoes`), e os Pedidos de hoje foram para o lado da vitrine (sem o vazio embaixo da fila).
+// O blocoFila continua no modo TV.
 function view(){const P=painel(),t=texto(P.d);
- return `<div class="rz">${blocoAbertura(P)}${window.Agora?.bloco?.()||''}
+ return `<div class="rz">${blocoAbertura(P)}${blocoAtalhos()}${window.Agora?.bloco?.({acoes:P.acoes})||''}
   <div class="rzgrid g21">${blocoVendas(P)}${blocoMetas(P)}</div>
   <div class="rzgrid g11">${blocoCascata(P)}${blocoCanais(P)}</div>
   <div class="rzgrid g11">${blocoMapa(P)}${blocoCaixa(P)}</div>
-  <div class="rzgrid g11">${blocoFila(P)}${blocoFeed(P)}</div>
-  ${blocoVitrine(P)}
+  <div class="rzgrid g21 rzfim">${blocoVitrine(P)}${blocoFeed(P,12)}</div>
   <details class="card rzcard rztexto"><summary><h3>Texto pronto para WhatsApp e e-mail</h3><span class="caption">Semana de ${dBR(P.d.w.ini)} a ${dBR(P.d.w.fim)}</span></summary><pre class="rstexto">${esc(t)}</pre></details>
   <div id="rzTip" class="rztip" role="tooltip" hidden></div></div>`}
 

@@ -11,11 +11,13 @@ const STUDIO=[['studio','Studio','Azul, preciso e sóbrio','#2f5bd9','#15171c','
 const ler=k=>{try{return localStorage.getItem(k)}catch{return null}};
 const valido=t=>STUDIO.some(x=>x[0]===t)?t:'studio';
 function temaAtual(){const m=window.Cloud?.session?.user?.user_metadata||{};return valido(m.tema2||ler('eb_tema2'))}
-// Modo claro/noite também é do usuário (antes era da empresa e mudava ao entrar). Sem escolha própria, vale o da empresa.
+// Modo claro/noite também é do usuário (antes era da empresa e mudava ao entrar). Sem escolha própria, o claro, como em
+// todos os Jarvis (pedido do dono em 11/12/2026: o mesmo padrão em todo o ecossistema; antes valia o da empresa, que
+// nascia escuro). Quem escolheu o escuro na Aparência continua no escuro.
 const modoValido=m=>m==='light'||m==='dark'?m:null;
 function modoUsuario(){const m=window.Cloud?.session?.user?.user_metadata||{};return modoValido(m.modo)||modoValido(ler('eb_modo'))}
 const gravar=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
-function aplicarModo(){const m=modoUsuario();if(m&&db.theme!==m)db.theme=m;document.body.classList.toggle('light',db.theme==='light')}
+function aplicarModo(){const m=modoUsuario()||'light';if(db.theme!==m)db.theme=m;document.body.classList.toggle('light',db.theme==='light')}
 function aplicar(t){t=valido(t);const b=document.body;b.classList.add('fiori');b.classList.remove('vidro');
  for(const c of [...b.classList])if(/^(vd|tema)-/.test(c))b.classList.remove(c);
  for(const [id] of STUDIO)b.classList.toggle('st-'+id,id===t&&id!=='studio');

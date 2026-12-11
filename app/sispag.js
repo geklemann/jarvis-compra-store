@@ -94,9 +94,12 @@ function lerRetorno(conteudo){const linhas=conteudo.split(/\r?\n/).map(l=>l.repl
  conciliar(out);return out}
 // Casa cada pagamento com o título: seu número → código de barras → valor + vencimento (+ nome parecido).
 function conciliar(r){const usados=new Set(),mapaSn=new Map(P().map(t=>[seuNumero(t.id),t]));
+ // Remessa dos lotes GNRE importados (web/gnre-lotes.js): o seu número é o nº de controle da guia, que é o documento do título.
+ const snDoc=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9 \-/.&]/g,'').trim().slice(0,20),mapaDoc=new Map();
+ for(const t of P())if(t.origem==='gnre'&&t.documento){const k=snDoc(t.documento),o=mapaDoc.get(k);if(k&&(!o||(!aberto(o)&&aberto(t))))mapaDoc.set(k,t)}
  const nomeOk=(a,b)=>{const n=s=>normalized(String(s||'')).replace(/[^a-z0-9 ]/g,'').split(' ').filter(w=>w.length>2);const A=n(a),B=new Set(n(b));return !A.length||A.some(w=>B.has(w))};
- for(const it of r.itens){let t=it.seu&&mapaSn.get(it.seu.toUpperCase()),como='seu número';
-  if(!t&&it.codigo){const b=barras(it.codigo);if(b){t=P().find(x=>!usados.has(x.id)&&barras(linhaDe(x))===b);como='código de barras'}}
+ for(const it of r.itens){let t=it.seu&&(mapaSn.get(it.seu.toUpperCase())||mapaDoc.get(snDoc(it.seu))),como='seu número';
+  if(!t&&it.codigo){const b=barras(it.codigo);if(b){const cs=P().filter(x=>!usados.has(x.id)&&barras(linhaDe(x))===b);t=cs.find(aberto)||cs[0];como='código de barras'}}
   if(!t){const c=P().filter(x=>!usados.has(x.id)&&aberto(x)&&Math.abs(saldo(x)-it.valor)<0.01&&(!it.venc||x.vencimento===it.venc)&&nomeOk(it.nome,x.fornecedor||x.descricao));if(c.length===1){t=c[0];como='valor e vencimento'}}
   if(t){usados.add(t.id);it.tid=t.id;it.como=como}
   it.baixavel=!!(t&&it.situacao==='pago'&&aberto(t)&&it.valor>0&&it.data)}}

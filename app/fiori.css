@@ -491,13 +491,16 @@ body.fiori .erp .content{padding-bottom:88px}
  body.fiori .tablebox:has(table.cartoes),body.fiori .tablewrap:has(> table.cartoes){overflow:visible;border:0;background:transparent}
 }
 
-/* ─── A cor do produto (Jarvis E-Commerce, o laranja do cartão no site: --p-ecommerce #f8a13f) ───
+/* ─── A cor do produto (Jarvis E-Commerce, o azul-turquesa do cartão no site: --p-ecommerce #06b6d4) ───
    Pedido do dono em 19/11/2026: dentro do app, "pequenos resquícios" da cor que ele tem no site. Só detalhes: o anel do
    quadrado da marca, o ponto do item atual do menu e a barra do módulo aberto, um fio de 2 px no alto do cabeçalho e o
-   anel de foco. O azul de destaque, os botões e as cores de estado continuam os do tema. No claro, o fio e o anel de foco
-   usam o laranja mais fundo #c2620a (4,2:1 no branco, acima dos 3:1 de um contorno); no escuro, o próprio #f8a13f. */
-body.fiori{--ec-cor:#f8a13f;--ec-foco:#c2620a}
-body.fiori:not(.light){--ec-foco:#f8a13f}
+   anel de foco. O azul de destaque, os botões e as cores de estado continuam os do tema.
+   11/12/2026 (pedido do dono: o E-Commerce "nesse tom semelhante" ao azul dos outros Jarvis, "distorcendo só um pouco",
+   e "mais semelhante com o Jarvis Pessoas"): o laranja #f8a13f virou o azul-turquesa #06b6d4, entre o azul do Reforma e
+   o verde-azulado do Pessoas. No claro, o texto na cor e o anel de foco usam o turquesa fundo #0e7490 (5,4:1 no branco);
+   no escuro, o foco é #22d3ee e o texto #67e8f9. */
+body.fiori{--ec-cor:#06b6d4;--ec-foco:#0e7490;--ec-texto:#0e7490}
+body.fiori:not(.light){--ec-foco:#22d3ee;--ec-texto:#67e8f9}
 body.fiori .brand .mark{border-color:color-mix(in srgb,var(--ec-cor) 55%,var(--line));box-shadow:0 0 0 3px color-mix(in srgb,var(--ec-cor) 14%,transparent)}
 body.fiori .erp .mitems button.active:before{background:var(--ec-cor)}
 body.fiori .erp .menu .mhead.active{box-shadow:inset 3px 0 var(--ec-cor)}
