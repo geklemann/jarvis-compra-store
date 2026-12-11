@@ -76,7 +76,7 @@ function projetado(){const h=new Date().toLocaleDateString('sv-SE'),semanas=[...
 // Passado: movimento real do extrato (contas correntes), com o saldo de fim de cada dia batendo com o banco.
 // Futuro: repasses a receber, títulos a pagar e (opcional) vendas futuras pelo ritmo de 28 dias e tributos estimados.
 // Atrasados (repasse ou título vencido) entram no dia de hoje. Três visões: dia a dia (por semana), calendário e gráfico.
-const CAT_E={rep:'Repasses de marketplaces',fut:'Vendas futuras (estimativa)',ext:'Entradas do extrato'},CAT_S={tit:'Contas a pagar',trib:'Tributos (estimativa)',ext:'Saídas do extrato'};
+const CAT_E={rec:'Contas a receber',rep:'Repasses de marketplaces',fut:'Vendas futuras (estimativa)',ext:'Entradas do extrato'},CAT_S={tit:'Contas a pagar',trib:'Tributos (estimativa)',ext:'Saídas do extrato'};
 // Cenário (opcional): atraso de repasse por canal, vendas futuras ±%, antecipação de recebíveis com taxa e adiamento de pagamentos.
 function eventos(h,dias,cen){cen=cen||{};const atraso=p=>Number(cen.atraso?.[p]||0),ev=[],fim=somaDias(h,dias-1),pz=prazos(),add=(d,lado,nome,v,ref,cat,atras)=>{if(d<h){d=h;atras=true}if(d>fim||!(v>0))return;ev.push({d,lado,nome,v,ref,cat,atras:!!atras})};
  for(const o of db.orders){const st=status(o);if(!['A receber','Em trânsito'].includes(st))continue;const f=round(net(o)-paid(o));if(f<=0)continue;const d=o.due||(pz[o.platform]!=null?somaDias(o.date,pz[o.platform]):'');if(!d||d<somaDias(h,-PF('fluxo.atrasado_dias')))continue;
@@ -86,6 +86,8 @@ function eventos(h,dias,cen){cen=cen||{};const atraso=p=>Number(cen.atraso?.[p]|
   for(let i=0;i<dias;i++){const dv=somaDias(h,i);for(const [p,v] of Object.entries(med)){const dr=somaDias(dv,(pz[p]??window.Canais.prazo(p))+atraso(p));if(dr>=h)add(dr,'e',p+' · vendas futuras',v*(1+(Number(cen.vendas)||0)/100),`estimativa pelo ritmo dos últimos ${RT} dias`+(cen.vendas?` · ${cen.vendas>0?'+':''}${cen.vendas}% no cenário`:''),'fut')}}
   const trib=(db.bankTx||[]).filter(t=>t.data>=ini28&&t.data<h&&t.valor<0&&/icms|difal|gnre/i.test(t.vinculo?.categoria||t.categoria||'')).reduce((x,t)=>x-t.valor,0)/28;
   if(trib>0)for(let i=0;i<dias;i++)add(somaDias(h,i),'s','Tributos sobre vendas',trib,'média diária paga nos últimos 28 dias','trib')}
+ // Contas a receber (vendas diretas, receitas fixas, manuais).
+ for(const r of window.VendaDireta?.titulos?.()||[]){if(!['aberto','parcial'].includes(r.status))continue;const f=round(Number(r.valor)-Number(r.valor_recebido||0));add(r.vencimento,'e',r.cliente||r.descricao||'Título',f,(r.categoria||'Contas a receber')+(r.vencimento<h?' · vencido em '+new Date(r.vencimento+'T12:00:00').toLocaleDateString('pt-BR'):''),'rec')}
  for(const p of db.payables||[]){if(['pago','cancelado'].includes(p.status))continue;const f=round(Math.max(0,p.valor+(p.juros||0)-(p.desconto||0)-(p.valorPago||0)));add(cen.adiar?somaDias(p.vencimento<h?h:p.vencimento,Number(cen.adiar)):p.vencimento,'s',p.fornecedor||p.descricao||'Título',f,(p.categoria||'Sem categoria')+(p.vencimento<h?' · vencido em '+new Date(p.vencimento+'T12:00:00').toLocaleDateString('pt-BR'):''),'tit')}
  return ev}
 const dBR2=d=>new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}),semana=d=>new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','');

@@ -57,7 +57,7 @@ function navigate(p){page=p;filter='';statusFilter='';platformFilter='';document
 const navItems=[['dashboard','grid','Visão geral'],['reconcile','link','Conciliação de repasses'],['imports','upload','Importar relatórios'],['ai','spark','Assistente IA'],['pending','alert','Pendências'],['closing','shield','Fechamento de repasses'],['reports','file','Relatórios da conciliação'],['history','clock','Histórico e auditoria']];
 const MODULOS=[
  {id:'conc',ic:'link',t:'Conciliação',sub:'Plataformas × ERP',itens:[['Rotina',['reconcile','pending','closing']],['Dados',['integracoes','imports']]],plataformas:true},
- {id:'fin',ic:'wallet',t:'Financeiro',sub:'Contas a pagar e caixa',itens:[['Pagar',['pagar','compras']],['Caixa',['fluxo']]]},
+ {id:'fin',ic:'wallet',t:'Financeiro',sub:'Contas a pagar e caixa',itens:[['Pagar',['pagar','compras','fixas']],['Receber',['receber']],['Caixa',['fluxo','agenda']]]},
  {id:'res',ic:'book',t:'Resultado',sub:'DRE e contabilidade',itens:[['Resultado',['contabil','reports']],['Vendas',['produtos','estados','clientes']]]},
  {id:'prec',ic:'tag',t:'Preços',sub:'Tabela e simulador',itens:[['Preços',['precos']]]}];
 const NAVFIXO=['dashboard','equipe','ai','history'];
