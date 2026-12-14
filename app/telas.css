@@ -1042,7 +1042,7 @@ body.light .imp-mar{--mar-a:#bfe6f7;--mar-b:#8ccbe8;--terra:#e9e2cf;--rota:#0b6f
 
 /* Configurações › Parâmetros (web/parametros-tela.js): as tabelas rolam dentro do cartão, sem alargar a página no celular. */
 .pagrid .pfmain{grid-template-columns:minmax(0,1fr)}@media(max-width:900px){.pfgrid.pagrid{grid-template-columns:minmax(0,1fr)}}
-.dfplat{display:inline-flex;align-items:center;gap:6px;font-size:11px;white-space:nowrap}.dfplat b{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:9px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);flex:none}.dfplat span{max-width:96px;overflow:hidden;text-overflow:ellipsis}
+.dfplat{display:inline-flex;align-items:center;gap:6px;font-size:11px;white-space:nowrap}.dfplat b{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:9px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);flex:none}.dfplat svg{display:block;flex:none}
 .df-envio{padding:10px 14px}.df-envio-barra{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:8px}.df-envio-barra i{display:block;height:100%;background:var(--accent);transition:width .4s}
 .gftable td{padding:8px 10px;vertical-align:top}.gftable th{padding:10px}.gftable .dflinha{font-family:'JetBrains Mono',monospace;font-size:11px;padding:5px 8px}
 .gftable td.gsit{min-width:170px;max-width:280px;white-space:normal}.gftable .cialinha{display:inline-block;max-width:210px;white-space:normal;vertical-align:middle}.gftable td:has(>.cialinha){white-space:normal;min-width:230px}
