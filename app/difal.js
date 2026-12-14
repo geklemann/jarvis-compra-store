@@ -26,11 +26,27 @@ const semFcp=g=>['emitida','paga'].includes(g.status)&&g.receita!=='100129'&&Num
 const nfNum=v=>String(v??'').replace(/\D/g,'').replace(/^0+/,'');
 let mapaNf={n:-1,m:new Map()};
 function pedidosPorNf(){const L=window.db?.orders||[];if(mapaNf.n!==L.length){const m=new Map();for(const o of L){const k=nfNum(o.nf);if(k&&o.platform&&!m.has(k))m.set(k,o.platform)}mapaNf={n:L.length,m}}return mapaNf.m}
-function plataformaNota(n){if(!n)return null;return n.plataforma||pedidosPorNf().get(nfNum(n.numero))||null}
+// O nome conhecido do XML vale; o intermediador que o Jarvis ainda não conhece ("Intermediador <CNPJ>" no banco) cede ao
+// pedido com o mesmo número de NF (a plataforma como a loja a chama) e, sem pedido, aparece como "Desconhecido" (pedido do
+// dono em 14/12/2026: deve ser o TikTok, ainda sem integração).
+const intermDesconhecido=p=>/^Intermediador /.test(p||'');
+function plataformaNota(n){if(!n)return null;const x=n.plataforma;if(x&&!intermDesconhecido(x))return x;return pedidosPorNf().get(nfNum(n.numero))||(x?'Desconhecido':null)}
 function plataformaGuia(g){const ps=new Set();for(const c of g.notas||[]){const n=(st.notas||[]).find(x=>x.chave===c);const p=n?plataformaNota(n):pedidosPorNf().get(nfNum(String(c).slice(25,34)));if(p)ps.add(p)}
  return ps.size>1?'Várias':[...ps][0]||null}
-function chipPlat(p){if(!p)return '<span class="caption" title="Sem plataforma identificada (venda direta ou nota sem intermediador)">—</span>';const k=(typeof platforms!=='undefined'&&platforms[p])||null,cor=k?.color||'#929bb2',sig=k?.short||(p==='Várias'?'+':p.slice(0,2).toUpperCase());
- return `<span class="dfplat" style="--c:${esc(cor)}" title="${esc(p)}"><b>${esc(sig)}</b><span>${esc(p)}</span></span>`}
+// Só o símbolo da plataforma (o nome no título, ao passar o mouse), 14/12/2026, pedido do dono. Os símbolos são desenhos
+// simples do Jarvis nas cores de cada marca; plataforma sem símbolo fica com a sigla na cor dela (a mesma do resto do app).
+const SIMBOLO={
+ ml:['#ffe600','<ellipse cx="11" cy="11" rx="7.5" ry="5.3" fill="none" stroke="#2d3277" stroke-width="1.6"/><path d="M6.5 11.2l2.2-1.6 1.8 1.4 1.6-1.2 1.7 1.3 1.7-1.2" fill="none" stroke="#2d3277" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'],
+ shopee:['#ee4d2d','<path d="M6.5 8.5h9l-.8 8.2a1 1 0 0 1-1 .8H8.3a1 1 0 0 1-1-.8z" fill="#fff"/><path d="M8.8 8.5V7.6a2.2 2.2 0 0 1 4.4 0v.9" fill="none" stroke="#fff" stroke-width="1.3"/><path d="M12.4 11.4c-.4-.5-2.4-.7-2.4.4 0 1.2 2.6.6 2.6 1.9 0 1.1-2 1-2.7.4" fill="none" stroke="#ee4d2d" stroke-width="1" stroke-linecap="round"/>'],
+ magalu:['#0086ff','<path d="M6 15.5V7.5l5 5 5-5v8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'],
+ amazon:['#232f3e','<path d="M5.5 12.5c3.2 2.3 7.8 2.3 11 0" fill="none" stroke="#ff9900" stroke-width="1.8" stroke-linecap="round"/><path d="M14.6 11.3l2 1.1-.6 2.1" fill="none" stroke="#ff9900" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'],
+};
+function simboloDe(p){const t=String(p||'').toLowerCase();return t.includes('mercado')?'ml':t.includes('shopee')?'shopee':(t.includes('magalu')||t.includes('magazine'))?'magalu':t.includes('amazon')?'amazon':null}
+function chipPlat(p){if(!p)return '<span class="caption" title="Sem plataforma identificada (venda direta ou nota sem intermediador)">—</span>';
+ if(p==='Desconhecido'||intermDesconhecido(p))return '<span class="dfplat" style="--c:#929bb2" title="Desconhecido: venda por uma plataforma ainda não integrada ao Jarvis" aria-label="Desconhecido"><b>?</b></span>';
+ const sb=SIMBOLO[simboloDe(p)];if(sb)return `<span class="dfplat" title="${esc(p)}" aria-label="${esc(p)}"><svg viewBox="0 0 22 22" width="22" height="22" role="img"><rect width="22" height="22" rx="6" fill="${sb[0]}"/>${sb[1]}</svg></span>`;
+ const k=(typeof platforms!=='undefined'&&platforms[p])||null,cor=k?.color||'#929bb2',sig=k?.short||(p==='Várias'?'+':p.slice(0,2).toUpperCase());
+ return `<span class="dfplat" style="--c:${esc(cor)}" title="${esc(p)}" aria-label="${esc(p)}"><b>${esc(sig)}</b></span>`}
 const st={plat:'',gf:{},gfAberto:null,gfBusca:'',gfTmp:new Set(),gVis:[],aba:'notas',dia:'',ate:'',mesCarregado:null,ufs:new Set(),ufAberto:false,sit:'pendente',notas:null,guias:null,diag:null,carregando:false,sel:new Set(),gsel:new Set(),pagData:''};
 // Data de pagamento das guias (a do vencimento ou uma fixa): da empresa (Configurações › Parâmetros). Até 19/11/2026 ficava
 // só neste navegador (eb_gnre_pag); o valor antigo vai sozinho para a empresa na primeira leitura (web/parametros-base.js).
