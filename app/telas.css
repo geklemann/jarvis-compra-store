@@ -1064,3 +1064,14 @@ body.light .imp-mar{--mar-a:#bfe6f7;--mar-b:#8ccbe8;--terra:#e9e2cf;--rota:#0b6f
 .msg-dia{align-self:center;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:6px 0}
 .msg-escrever{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}.msg-escrever textarea{min-height:42px;max-height:140px;flex:1;resize:vertical}
 @media(max-width:760px){.msg-box{grid-template-columns:1fr;height:auto}.msg-canais{display:flex;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.msg-canais button{width:auto;flex:none}.msg-canais small{display:none}.msg-lista{min-height:360px}.msg{max-width:90%}}
+/* DIFAL e GNRE › Andamento (14/12/2026): o anel do período, as etapas clicáveis e o próximo passo. */
+.dfand{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;align-items:center;padding:14px 16px;margin-bottom:12px}
+.dfand-anel{position:relative;display:grid;justify-items:center;gap:2px;min-width:92px}.dfand-anel b{position:absolute;top:24px;font-size:15px}
+.dfand-trilha{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.dfand-passo{--t:var(--accent);position:relative;display:grid;justify-items:start;gap:1px;padding:9px 10px;border:1px solid var(--line);border-top:3px solid var(--t);border-radius:10px;background:color-mix(in srgb,var(--t) 7%,transparent);text-align:left;cursor:pointer;color:inherit;font:inherit}
+.dfand-passo:hover{background:color-mix(in srgb,var(--t) 14%,transparent)}.dfand-passo:focus-visible{outline:2px solid var(--t);outline-offset:2px}
+.dfand-passo.warn{--t:#f59e0b}.dfand-passo.bad{--t:#ef4444}.dfand-passo.ok{--t:#22c55e}.dfand-passo.info{--t:#3b82f6}.dfand-passo.zero{--t:var(--line);opacity:.65}
+.dfand-ic{color:var(--t);line-height:0}.dfand-passo.zero .dfand-ic{color:inherit}.dfand-n{font-size:22px;font-weight:800;line-height:1.1}.dfand-rot{font-size:12px;font-weight:600}.dfand-sub{font-size:11px;opacity:.75}
+.dfand-prox{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.dfand-prox.bad{background:color-mix(in srgb,#ef4444 10%,transparent)}.dfand-prox.warn{background:color-mix(in srgb,#f59e0b 10%,transparent)}.dfand-prox.ok{background:color-mix(in srgb,#22c55e 10%,transparent)}
+@media (max-width:900px){.dfand{grid-template-columns:1fr}.dfand-trilha{grid-template-columns:repeat(3,minmax(0,1fr))}}
