@@ -22,13 +22,13 @@ try{doc?.body?.classList?.add('padrao')}catch{/* ok */}
 const CAPITULOS=[['primeiros-passos','Primeiros passos: conhecer o Jarvis e preparar a empresa'],['integracoes','Integrações, importação de relatórios e confiança nos dados'],['conciliacao','Conciliação de vendas, faturamento e fechamento'],['vendas','Vendas: acompanhar o mês, vender direto e conhecer clientes'],['margem-e-precos','Preços e margem'],['financeiro','Financeiro: contas a pagar, bancos e fluxo de caixa'],['estoque-e-compras','Estoque, compras e importações'],['fiscal','Fiscal: NF-e, devoluções, DIFAL e notas da SEFAZ'],['atendimento-e-crm','Atendimento, experiência do cliente e CRM'],['orcamento-e-resultado','Orçamento, DRE e contabilidade'],['folha-e-ponto','Folha de pagamento e ponto'],['relatorios-ia-auditoria','Relatórios, alertas, assistente de IA, auditoria e ajuda']];
 // Telas de cada capítulo (a primeira lição que usa a tela; conferido contra os capítulos em testes/ecom_padrao.test.mjs).
 const TELAS_CAP={
- 'primeiros-passos':'resumo comecar pending dadosempresa equipe privacidade mapa',
+ 'primeiros-passos':'resumo comecar pending dadosempresa equipe privacidade mapa mensagens',
  'integracoes':'integracoes imports fontes integridade erros',
  'conciliacao':'reconcile faturamento closing',
  'vendas':'dashboard metas produtos estados clientes vendadireta b2b receber cancelados',
  'margem-e-precos':'custoproduto regrasvenda ajustes canais formacao margem promocao concorrencia anuncios rentabilidade catalogo',
  'financeiro':'pagar lancamento compras sispag tesouraria concbanco fluxo fornecedores cadcontas categorias centros fixas agenda',
- 'estoque-e-compras':'estoque estcompras pedcompra estparado sazonal travaestoque chegada conferencia inventario movestoque separacao importacoes impitens imppag',
+ 'estoque-e-compras':'estoque estcompras pedcompra estparado sazonal travaestoque chegada conferencia inventario movestoque separacao importacoes impitens imppag impcontratos impsolic',
  'fiscal':'nfconfig parametros nfemitir nfnotas nfdevolucao difal nfrecebidas',
  'atendimento-e-crm':'atendimento devolucoes cx crm crmclientes crmacoes crmreguas crmfases crmgeo crmprodutos cxequipe',
  'orcamento-e-resultado':'orcvisao orcpremissas orcreceitas orcdespesas orcpessoal orcinvest orcdre orccaixa orcamento contabil contabauto fechcontab planocontas',
