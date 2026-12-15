@@ -63,8 +63,11 @@ const MODS=[
 // CRM), Compras / Estoque (com as Importações), Financeiro, Fiscal, Preços, Gestão (Orçamento, Resultado, Relatórios e a
 // Folha) e Cadastros; em 15/12/2026 (pedido do dono: "separe o menu Relatórios… de dentro do Gestão") os Relatórios
 // viraram a aba própria (8 abas) e, no mesmo dia ("coloque o menu meio que em ordem alfabética, só mantenha o Início
-// no Início"), as abas em ordem alfabética, com o Início (e a estrela dos Favoritos) antes. Só o agrupamento mudou: os módulos, as telas e as permissões (Perfis, por módulo) são os mesmos.
+// no Início"), as abas em ordem alfabética, com o Início (e a estrela dos Favoritos) antes.
+// Ainda em 15/12/2026 ("o menu Atendimento também poderia ficar no geral, ao lado de Início"): o Atendimento saiu de
+// Vendas / CRM e é a aba logo depois do Início (junto: true, antes da estrela dos Favoritos). Só o agrupamento mudou: os módulos, as telas e as permissões (Perfis, por módulo) são os mesmos.
 const SECOES=[
+ {id:'atd',t:'Atendimento',ic:'headset',cor:'azul',aberto:true,junto:true,mods:['atd']},
  {id:'cfg',t:'Cadastros',ic:'folder',cor:'cinza',mods:['cad']},
  {id:'est',t:'Compras / Estoque',ic:'box',cor:'azul',aberto:true,mods:['est','imp']},
  {id:'fin',t:'Financeiro',ic:'wallet',cor:'verde',aberto:true,mods:['fin']},
@@ -72,7 +75,7 @@ const SECOES=[
  {id:'ges',t:'Gestão e resultado',curto:'Gestão',ic:'chart',cor:'ouro',mods:['orc','res','pes']},
  {id:'pre',t:'Preços e margem',curto:'Preços',ic:'tag',cor:'ouro',mods:['pre']},
  {id:'rlt',t:'Relatórios',ic:'print',cor:'ouro',mods:['rel']},
- {id:'ven',t:'Vendas / CRM',ic:'link',cor:'azul',aberto:true,mods:['ven','atd','crm']}];
+ {id:'ven',t:'Vendas / CRM',ic:'link',cor:'azul',aberto:true,mods:['ven','crm']}];
 // O menu no topo (pedido do dono em 11/12/2026: "compra store ainda tem o menu na lateral, padronize!", o mesmo layout de
 // todos os Jarvis): na tela larga (a mesma largura da casca, comum/casca/menu_topo.js › LARGURA_TOPO) a lateral vira a
 // linha do alto, cada seção é uma aba com o nome curto e a lista abre suspensa embaixo, com os módulos lado a lado. Abaixo
@@ -179,7 +182,7 @@ shell=function(){grpGeracao++;ordenarMenus();if(crmCobre(page))page=DUP_CRM[page
   const c=contagens(),selo=id=>id==='pagar'?c.vencidos.length:id==='concbanco'?c.extrato:id==='equipe'?c.acessos:id==='atendimento'?(window.Atendimento?.abertos?.()||0):0;
   const sec=s=>{if(!s.modulos.length)return '';const aberta=secaoAberta(s,estado,M.id),ids=s.modulos.flatMap(m=>estrutura(m,telaExiste).ids),n=ids.reduce((a,id)=>a+(selo(id)||0),0);
    return `<div class="msecao t-${s.cor}${aberta?'':' fechada'}" data-msecao="${s.id}"><button type="button" class="msec-cab" data-msec="${s.id}" id="msec-b-${s.id}" aria-expanded="${aberta}" aria-controls="msec-${s.id}"><span class="msec-ic" aria-hidden="true">${ico(s.ic,15)}</span><span class="msec-txt"><span class="msec-tit">${esc(s.t)}</span>${s.modulos.length>1?`<span class="msec-res" aria-hidden="true">${esc(s.modulos.map(m=>m.t).join(', '))}</span>`:''}</span>${n?`<b class="msec-selo" title="${n} pedem atenção">${n>99?'99+':n}</b>`:''}${ico('chev',13)}</button><div class="msec-lista" id="msec-${s.id}" role="group" aria-labelledby="msec-b-${s.id}"${aberta?'':' hidden'}>${s.modulos.map(modHTML).join('')}</div></div>`};
-  return ini.map(modHTML).join('')+bloco('mfavs','Favoritos','estrela',fl)+bloco('musados','Mais usados por você','clock',ul)+secs.map(sec).join('')};
+  return ini.map(modHTML).join('')+secs.filter(x=>x.junto).map(sec).join('')+bloco('mfavs','Favoritos','estrela',fl)+bloco('musados','Mais usados por você','clock',ul)+secs.filter(x=>!x.junto).map(sec).join('')};
  // O menu no topo (tela larga): Início, Favoritos (com os mais usados) e as seções viram abas; a lista de cada seção
  // mostra os módulos lado a lado, cada um com a tela principal e os grupos de telas, todos abertos (nada some).
  const navTopo=()=>{const vis=MODS.filter(modExiste),ini=vis.find(m=>m.id==='ini'),secs=secoesComMods(vis.filter(m=>m.id!=='ini'));
@@ -201,10 +204,12 @@ shell=function(){grpGeracao++;ordenarMenus();if(crmCobre(page))page=DUP_CRM[page
   const fl=favs.map(linha).filter(Boolean),ul=maisUsados(lerLat('uso',{}),favs).map(linha).filter(Boolean);
   const bloco=(rot,ic,l)=>l.length?`<div class="mtopo-bloco"><div class="mtopo-mod-cab">${ico(ic,14)}<span>${rot}</span></div>${l.join('')}</div>`:'';
   const favCorpo=fl.length||ul.length?`<div class="mtopo-cols">${bloco('Favoritos','estrela',fl)}${bloco('Mais usados por você','clock',ul)}</div>`:`<p class="mtopo-vazio">Marque uma tela com a estrela (ao passar o mouse sobre ela) para ela ficar aqui. As que você mais abre aparecem sozinhas.</p>`;
+  const abaSec=s=>{const ids=idsDe(s.modulos);return aba(s.id,s.curto||s.t,s.ic,`<div class="mtopo-cols${s.modulos.length===1?' um':''}">${s.modulos.length===1?colLarga(s.modulos[0]):s.modulos.map(col).join('')}</div>`,{atual:ids.includes(page)||(platforms[page]&&s.modulos.some(m=>m.plataformas)),n:ids.reduce((a,id)=>a+(selo(id)||0),0),titulo:s.t})}
   const iniIds=ini?estrutura(ini,telaExiste).ids:[];
   return (ini?aba('ini','Início','home',`<div class="mtopo-cols um">${col(ini)}</div>`,{atual:iniIds.includes(page)}):'')
+   +secs.filter(s=>s.modulos.length&&s.junto).map(abaSec).join('')
    +aba('favs','Favoritos','estrela',favCorpo,{cor:'ouro'})
-   +secs.filter(s=>s.modulos.length).map(s=>{const ids=idsDe(s.modulos);return aba(s.id,s.curto||s.t,s.ic,`<div class="mtopo-cols${s.modulos.length===1?' um':''}">${s.modulos.length===1?colLarga(s.modulos[0]):s.modulos.map(col).join('')}</div>`,{atual:ids.includes(page)||(platforms[page]&&s.modulos.some(m=>m.plataformas)),n:ids.reduce((a,id)=>a+(selo(id)||0),0),titulo:s.t})}).join('')};
+   +secs.filter(s=>s.modulos.length&&!s.junto).map(abaSec).join('')};
  // Ajuda no topo: Academia, Ajuda e suporte e Parâmetros (o rodapé da lateral) num menu "?" ao lado da busca.
  const ajudaTopo=()=>`<button type="button" class="quiet iconbtn ajudatopo" data-erp="ajudas" aria-label="Ajuda, Academia e parâmetros" title="Ajuda, Academia e parâmetros">${ico('help',18)}</button>`;
  // Rodapé fixo da lateral (como na casca): Academia (capítulo da tela), Ajuda e suporte, Parâmetros e o aviso de direitos.
