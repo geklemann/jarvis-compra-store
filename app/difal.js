@@ -42,9 +42,10 @@ const SIMBOLO={
  ml:['#ffe600','<ellipse cx="11" cy="11" rx="7.5" ry="5.3" fill="none" stroke="#2d3277" stroke-width="1.6"/><path d="M6.5 11.2l2.2-1.6 1.8 1.4 1.6-1.2 1.7 1.3 1.7-1.2" fill="none" stroke="#2d3277" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'],
  shopee:['#ee4d2d','<path d="M6.5 8.5h9l-.8 8.2a1 1 0 0 1-1 .8H8.3a1 1 0 0 1-1-.8z" fill="#fff"/><path d="M8.8 8.5V7.6a2.2 2.2 0 0 1 4.4 0v.9" fill="none" stroke="#fff" stroke-width="1.3"/><path d="M12.4 11.4c-.4-.5-2.4-.7-2.4.4 0 1.2 2.6.6 2.6 1.9 0 1.1-2 1-2.7.4" fill="none" stroke="#ee4d2d" stroke-width="1" stroke-linecap="round"/>'],
  magalu:['#0086ff','<path d="M6 15.5V7.5l5 5 5-5v8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'],
+ tiktok:['#111111','<path d="M12.2 5.5v8.3a2.6 2.6 0 1 1-2.6-2.6" fill="none" stroke="#25f4ee" stroke-width="1.8" stroke-linecap="round" transform="translate(-.6 .5)"/><path d="M12.2 5.5v8.3a2.6 2.6 0 1 1-2.6-2.6M12.2 5.5c.4 1.8 1.6 2.9 3.4 3.1" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>'],
  amazon:['#232f3e','<path d="M5.5 12.5c3.2 2.3 7.8 2.3 11 0" fill="none" stroke="#ff9900" stroke-width="1.8" stroke-linecap="round"/><path d="M14.6 11.3l2 1.1-.6 2.1" fill="none" stroke="#ff9900" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'],
 };
-function simboloDe(p){const t=String(p||'').toLowerCase();return t.includes('mercado')?'ml':t.includes('shopee')?'shopee':(t.includes('magalu')||t.includes('magazine'))?'magalu':t.includes('amazon')?'amazon':null}
+function simboloDe(p){const t=String(p||'').toLowerCase();return t.includes('mercado')?'ml':t.includes('shopee')?'shopee':(t.includes('magalu')||t.includes('magazine'))?'magalu':t.includes('tiktok')?'tiktok':t.includes('amazon')?'amazon':null}
 function chipPlat(p){if(!p)return '<span class="caption" title="Sem plataforma identificada (venda direta ou nota sem intermediador)">—</span>';
  if(p==='Desconhecido'||intermDesconhecido(p))return '<span class="dfplat" style="--c:#929bb2" title="Desconhecido: venda por uma plataforma ainda não integrada ao Jarvis" aria-label="Desconhecido"><b>?</b></span>';
  const sb=SIMBOLO[simboloDe(p)];if(sb)return `<span class="dfplat" title="${esc(p)}" aria-label="${esc(p)}"><svg viewBox="0 0 22 22" width="22" height="22" role="img"><rect width="22" height="22" rx="6" fill="${sb[0]}"/>${sb[1]}</svg></span>`;
@@ -389,7 +390,10 @@ document.addEventListener('change',e=>{const x=e.target;
  if(x.matches('[data-df="ate"]')){escolherPeriodo(st.dia||x.value,x.value);return}
  if(x.matches('[data-df-pagmodo]')){st.pag=x.value==='fixa'?'fixa':'auto';if(st.pag==='fixa'&&!st.pagData)st.pagData=hoje();render();return}
  if(x.matches('[data-df-pagdata]')){st.pagData=x.value;render();return}
- if(x.matches('[data-df-auto]')){salvarFiscal({gnre_auto:x.checked});audit('GNRE automática',x.checked?'ligada':'desligada');toast(x.checked?'GNRE automática ligada: os rascunhos aparecem todo dia às 6 h.':'GNRE automática desligada.');return}
+ if(x.matches('[data-df-ag="ligada"]')){const a=salvarAgenda({ligada:x.checked});audit('GNRE automática',x.checked?'ligada: '+resumoAgenda(a)+(a.modo==='enviar'?' (prepara e envia)':' (só prepara)'):'desligada');toast(x.checked?'GNRE automática ligada: '+resumoAgenda(a)+'.':'GNRE automática desligada.');render();return}
+ if(x.matches('[data-df-ag="modo"]')){const a=salvarAgenda({modo:x.value==='enviar'?'enviar':'preparar'});audit('GNRE automática',a.modo==='enviar'?'prepara e envia ao portal sozinho':'só prepara os rascunhos');toast(a.modo==='enviar'?'A GNRE automática vai preparar e enviar ao portal sozinha.':'A GNRE automática só vai preparar os rascunhos.');render();return}
+ if(x.matches('[data-df-agdia]')){const a0=agendaGnre(fcfg()),d=Number(x.dataset.dfAgdia),dias=x.checked?[...a0.dias,d]:a0.dias.filter(y=>y!==d);const a=salvarAgenda({dias:[...new Set(dias)].sort((p,q)=>p-q)});audit('GNRE automática','agenda: '+resumoAgenda(a));render();return}
+ if(x.matches('[data-df-aghora]')){const a0=agendaGnre(fcfg()),h=[...a0.horas];if(HORA_OK.test(x.value)){h[Number(x.dataset.dfAghora)]=x.value;const a=salvarAgenda({horas:h});audit('GNRE automática','agenda: '+resumoAgenda(a))}render();return}
  if(x.matches('[data-df-ufchk]')){const u=x.dataset.dfUfchk;if(x.checked)st.ufs.add(u);else st.ufs.delete(u);st.ufAberto=true;st.sel.clear();render();return}
  if(x.matches('[data-df-uftodas]')){st.ufs.clear();st.ufAberto=true;st.sel.clear();render();return}
  if(x.matches('[data-df="sit"]')){st.sit=x.value;st.sel.clear();render();return}
@@ -427,20 +431,58 @@ document.addEventListener('change',e=>{const x=e.target.closest('[data-ie-campo]
  else if(x.dataset.ieCampo==='dia')v.dia=Number(x.value)||null;else if(x.dataset.ieCampo==='desde')v.desde=x.value||null;else v.fcp_separado=x.checked;
  gravarIe(u,v,antes);toast(`${u} salvo.`)});
 addPage('difal','guia','DIFAL e GNRE',view,'DIFAL e FCP de cada nota lidos do Bling, guias GNRE por nota ou mensais pelo webservice do portal, e pagamento pelo arquivo do banco.','',()=>{});
-window.Difal={carregar,situacaoReenvio,SEFAZ_UF,vencimentoGuia,enviarEmBlocos,GNRE_POR_CHAMADA,abrirAba:a=>{if(['notas','guias','naoproc','mensal','lotes','config'].includes(a))st.aba=a},
+window.Difal={carregar,situacaoReenvio,agendaGnre,proximoHorario,SEFAZ_UF,vencimentoGuia,enviarEmBlocos,GNRE_POR_CHAMADA,abrirAba:a=>{if(['notas','guias','naoproc','mensal','lotes','config'].includes(a))st.aba=a},
  carregarDiag:()=>st.diag?Promise.resolve(st.diag):gnre('diagnostico').then(d=>{st.diag=d;return d}).catch(()=>{st.diag={erro:true};return st.diag}),diag:()=>st.diag,definirDiag:d=>{if(d&&typeof d==='object')st.diag=d},inscricoesHtml,dataPagamento,diaUtilSeguinte,valorDoCodigo,faltaNaGuia,avisos:()=>{const p=(st.notas||[]).filter(x=>x.situacao==='pendente');return p.length?[['warn','guia',`${p.length} nota(s) com DIFAL sem guia`,money(p.reduce((s,x)=>s+Number(x.v_difal)+Number(x.v_fcp),0)),'difal']]:[]}};
 // Lista de estados: abre/fecha pelo título; clique fora fecha (sem redesenhar a tela).
 document.addEventListener('click',e=>{const sum=e.target.closest('.ufsel > summary');if(sum){st.ufAberto=!sum.parentElement.open;return}
  if(st.ufAberto&&!e.target.closest('.ufsel')){st.ufAberto=false;document.querySelectorAll('.ufsel[open]').forEach(d=>d.open=false)}});
 // CEP do emitente diferente por estado: só as guias daquela UF usam (ex.: MT exige o CEP do município do emitente).
 const cepFmt=v=>{const d=String(v||'').replace(/\D/g,'');return d.length===8?`${d.slice(0,2)}.${d.slice(2,5)}-${d.slice(5)}`:d};
-// GNRE automática (servidor, todo dia às 6 h): prepara os rascunhos das notas do dia anterior e avisa.
-function autoHtml(){const on=fcfg().gnre_auto===true;return `<section class="card"><h3>GNRE automática</h3><label class="check-l"><input type="checkbox" class="check" data-df-auto ${on?'checked':''} ${pode()?'':'disabled'}> Preparar as guias sozinho todo dia às 6 h</label><p class="caption">Toda manhã o Jarvis cria os rascunhos das guias das notas emitidas no dia anterior (segunda-feira: sexta, sábado e domingo), já com a data de pagamento, e avisa no celular e no e-mail (marque “Guias GNRE prontas para enviar” em Alertas e relatórios). O envio ao portal continua sendo o seu clique em Guias. Notas de estados com inscrição seguem na apuração mensal.</p></section>`}
+// GNRE automática pela agenda (14/12/2026, pedido do dono): dias da semana, horários e o modo (só preparar, ou preparar
+// e enviar ao portal sozinho). Espelho de _shared/gnre_regras.ts › agendaGnre e proximoHorario (o servidor decide).
+const AGENDA_PADRAO={ligada:false,modo:'preparar',dias:[0,1,2,3,4,5,6],horas:['06:00']},HORA_OK=/^([01]\d|2[0-3]):[0-5]\d$/;
+function agendaGnre(fiscal){const a=fiscal?.gnre_agenda;if(!a||typeof a!=='object')return{...AGENDA_PADRAO,ligada:fiscal?.gnre_auto===true};
+ const dias=[...new Set((Array.isArray(a.dias)?a.dias:[]).map(Number).filter(d=>Number.isInteger(d)&&d>=0&&d<=6))].sort((x,y)=>x-y);
+ const horas=[...new Set((Array.isArray(a.horas)?a.horas:[]).map(String).filter(h=>HORA_OK.test(h)))].sort().slice(0,12);
+ return{ligada:a.ligada===true&&fiscal?.gnre_auto!==false,modo:a.modo==='enviar'?'enviar':'preparar',dias,horas}}
+function proximoHorario(a,agoraBR){if(!a.ligada||!a.dias.length||!a.horas.length)return null;
+ for(let n=0;n<=7;n++){const d=new Date(agoraBR.getTime()+n*864e5),dia=d.toISOString().slice(0,10);if(!a.dias.includes(d.getUTCDay()))continue;
+  const h=a.horas.find(x=>n>0||x>agoraBR.toISOString().slice(11,16));if(h)return`${dia} ${h}`}return null}
+const DIAS_SEM=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],DIAS_LONGO=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+const agoraBR=()=>new Date(Date.now()-3*3600e3);
+// Rascunho da tela enquanto a pessoa mexe nos horários (o campo de hora vazio não é gravado).
+function salvarAgenda(patch){const a={...agendaGnre(fcfg()),...patch};a.horas=[...new Set(a.horas.filter(h=>HORA_OK.test(h)))].sort().slice(0,12);
+ salvarFiscal({gnre_agenda:{ligada:a.ligada,modo:a.modo,dias:a.dias,horas:a.horas},gnre_auto:a.ligada});return a}
+function resumoAgenda(a){if(!a.dias.length||!a.horas.length)return'Escolha ao menos um dia e um horário.';
+ const d=a.dias.length===7?'todo dia':(a.dias.join()==='1,2,3,4,5'?'de segunda a sexta':a.dias.map(x=>DIAS_LONGO[x]).join(', '));
+ const hx=h=>h.endsWith(':00')?Number(h.slice(0,2))+' h':h;return`${d}, às ${a.horas.map(hx).join(', ').replace(/, ([^,]*)$/,' e $1')}`}
+function autoHtml(){const a=agendaGnre(fcfg()),dis=pode()?'':'disabled',prox=proximoHorario(a,agoraBR());
+ const pr=prox?`${DIAS_LONGO[new Date(prox.slice(0,10)+'T12:00:00Z').getUTCDay()]}, ${prox.slice(8,10)}/${prox.slice(5,7)} às ${prox.slice(11)}`:'';
+ return `<section class="card dfagenda"><h3>GNRE automática</h3>
+ <label class="check-l"><input type="checkbox" class="check" data-df-ag="ligada" ${a.ligada?'checked':''} ${dis}> Ligar a GNRE automática</label>
+ <div class="dfag-bloco ${a.ligada?'':'dfag-off'}">
+  <div class="dfag-linha"><b>O que fazer</b>
+   <label class="check-l"><input type="radio" name="dfagmodo" value="enviar" data-df-ag="modo" ${a.modo==='enviar'?'checked':''} ${dis}> Preparar e enviar ao Portal GNRE sozinho <span class="caption">(o que sair vai ao contas a pagar; o que o portal recusar fica em Não processados)</span></label>
+   <label class="check-l"><input type="radio" name="dfagmodo" value="preparar" data-df-ag="modo" ${a.modo==='preparar'?'checked':''} ${dis}> Só preparar os rascunhos <span class="caption">(eu confiro e envio em Guias)</span></label></div>
+  <div class="dfag-linha"><b>Dias</b><div class="dfag-dias">${DIAS_SEM.map((n,i)=>`<label class="dfag-dia ${a.dias.includes(i)?'on':''}"><input type="checkbox" data-df-agdia="${i}" ${a.dias.includes(i)?'checked':''} ${dis}>${n}</label>`).join('')}</div>
+   <div class="dfag-atalhos"><button class="small quiet" data-df-agdias="todos" ${dis}>Todos os dias</button><button class="small quiet" data-df-agdias="uteis" ${dis}>Segunda a sexta</button></div></div>
+  <div class="dfag-linha"><b>Horários</b><div class="dfag-horas">${a.horas.map((h,i)=>`<span class="dfag-hora"><input type="time" value="${esc(h)}" data-df-aghora="${i}" ${dis}><button class="small quiet" title="Tirar este horário" aria-label="Tirar o horário ${esc(h)}" data-df-aghoradel="${i}" ${dis}>✕</button></span>`).join('')}${a.horas.length<12?`<button class="small quiet" data-df-aghoramais ${dis}>+ horário</button>`:''}</div>
+   <div class="dfag-atalhos"><button class="small quiet" data-df-agfreq="1" ${dis}>1 vez ao dia (6 h)</button><button class="small quiet" data-df-agfreq="2" ${dis}>2 vezes (6 h e 14 h)</button><button class="small quiet" data-df-agfreq="3" ${dis}>3 vezes (6 h, 12 h e 18 h)</button><button class="small quiet" data-df-agfreq="h2" ${dis}>A cada 2 h (6 h às 20 h)</button></div></div>
+  <p class="dfag-prox">${a.ligada?(prox?`Roda ${esc(resumoAgenda(a))}. <b>Próxima vez: ${esc(pr)}.</b>`:esc(resumoAgenda(a))):'Desligada: nada é preparado nem enviado sozinho.'}</p>
+ </div>
+ <p class="caption">Em cada horário o Jarvis prepara as guias das notas sem guia dos últimos 7 dias (as notas do Bling são lidas a cada 2 minutos) e avisa no celular e no e-mail (marque “Guias GNRE prontas para enviar” em Alertas e relatórios). No modo de enviar sozinho, manda ao portal em lotes pequenos (os grandes travam “em processamento” no portal), consulta o resultado, lança cada guia emitida no contas a pagar e reenvia sozinho as recusas passageiras; acompanhe no Andamento da GNRE e em Não processados. Pagar continua sendo com você: “Levar para o banco (Itaú)” em Guias e a remessa em Lotes importados. Notas de estados com inscrição seguem na apuração mensal.</p></section>`}
 // O emitente tem uma fonte só (Emitente na guia): o antigo "CEP por estado" não entra mais nas guias (uma guia de MT saía
 // com outro CEP que as demais). Se ainda houver algum gravado, o quadro só mostra e deixa remover.
 function cepUfHtml(){const m=fcfg().gnre_cep_uf||{},l=Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0]));if(!l.length)return '';
  return `<section class="card"><h3>CEP do emitente por estado (não é mais usado)</h3><p class="caption">Todas as guias levam o CEP do Emitente na guia (${esc(cepFmt(fcfg().emitente?.cep))}), que deve ser o CEP do município do código IBGE informado. Os CEPs abaixo ficaram de uma configuração antiga e podem ser removidos.</p>
  <div class="tablewrap"><table><thead><tr><th>Estado</th><th>CEP antigo</th><th></th></tr></thead><tbody>${l.map(([u,c])=>`<tr><td><strong>${u}</strong></td><td>${esc(cepFmt(c))}</td><td>${pode()?`<button class="small quiet" data-cepuf-tirar="${u}">${icon('x')} Remover</button>`:''}</td></tr>`).join('')}</tbody></table></div></section>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-df-agdias],[data-df-agfreq],[data-df-aghoradel],[data-df-aghoramais]');if(!b||b.disabled||!pode())return;e.preventDefault();
+ const a0=agendaGnre(fcfg()),d=b.dataset;let p=null;
+ if(d.dfAgdias)p={dias:d.dfAgdias==='uteis'?[1,2,3,4,5]:[0,1,2,3,4,5,6]};
+ else if(d.dfAgfreq)p={horas:{1:['06:00'],2:['06:00','14:00'],3:['06:00','12:00','18:00'],h2:['06:00','08:00','10:00','12:00','14:00','16:00','18:00','20:00']}[d.dfAgfreq]};
+ else if(d.dfAghoradel!=null)p={horas:a0.horas.filter((_,i)=>i!==Number(d.dfAghoradel))};
+ else if(d.dfAghoramais!=null){const ult=a0.horas.at(-1),n=ult?Math.min(23,Number(ult.slice(0,2))+2):6,h=String(n).padStart(2,'0')+':00';p={horas:a0.horas.includes(h)?[...a0.horas,'23:00']:[...a0.horas,h]}}
+ if(!p)return;const a=salvarAgenda(p);audit('GNRE automática','agenda: '+resumoAgenda(a));render()});
 document.addEventListener('click',e=>{if(e.target.closest('[data-df-avisosfechar]')){st.avisosGnre=[];render();return}
  const b=e.target.closest('[data-cepuf-tirar]');if(!b)return;const m={...(fcfg().gnre_cep_uf||{})};
  const u=b.dataset.cepufTirar;delete m[u];salvarFiscal({gnre_cep_uf:m});audit('GNRE: CEP do emitente por estado',`${u} removido`);toast(`${u} removido: as guias usam o CEP do emitente.`);render()});
