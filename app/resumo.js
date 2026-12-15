@@ -5,7 +5,7 @@
 // Blocos, de cima para baixo:
 //  1. Abertura com o veredito da semana numa frase e 4 indicadores grandes (vendas, margem, caixa, pendências) com a
 //     tendência das últimas 8 semanas e números que sobem ao abrir.
-//  2. Vendas por dia nas últimas 8 semanas: área com o período anterior tracejado, a faixa da meta diária e os marcos
+//  2. Vendas por dia nas últimas 8 semanas: área com a comparação tracejada (a média dos últimos 6 meses ou, com histórico, o mesmo período do ano passado), a faixa da meta diária e os marcos
 //     (promoções, campanhas).
 //  3. Cascata da margem dos últimos 30 dias: venda → tarifas → tributos → custo → lucro.
 //  4. Canais em bolhas: faturamento × margem, tamanho = pedidos (clique abre a Margem real).
@@ -54,12 +54,23 @@ function texto(d){const L=[`*Resumo da semana · ${dBR(d.w.ini)} a ${dBR(d.w.fim
  L.push('','_Gerado pelo Jarvis_');return L.join('\n')}
 
 // ─────────── Dados do painel ───────────
+// A linha de comparação de "Vendas por dia" (15/12/2026, pedido do dono: "comparando com a média dos últimos 6 meses… e
+// quando tiver, sempre comparar o mesmo período do ano passado"). Com histórico que cobre as 8 semanas inteiras um ano
+// antes, o mesmo período do ano passado (364 dias antes: o mesmo dia da semana); antes disso, a média diária dos últimos
+// 6 meses (182 dias até ontem, ou desde a primeira venda), uma linha reta.
+function comparacaoVendas(porDia,h,primeiro){const ini=dia(h,-55),v=dd=>porDia.get(dd)?.v||0;
+ if(primeiro&&primeiro<=dia(ini,-364))return {modo:'ano',rot:'Mesmo período do ano passado',vs:'o mesmo período do ano passado',valor:dd=>v(dia(dd,-364)),dia:dd=>dia(dd,-364)};
+ const fim=dia(h,-1),de=primeiro&&primeiro>dia(h,-182)?primeiro:dia(h,-182);let soma=0,n=0;
+ if(primeiro&&de<=fim)for(let dd=de;dd<=fim;dd=dia(dd,1)){soma+=v(dd);n++}
+ const media=n?soma/n:0,desde=de>dia(h,-182);
+ return {modo:'media',media,desde:desde?de:null,rot:desde?`Média diária desde ${dBR(de)}`:'Média dos últimos 6 meses',vs:desde?`a média diária desde ${dBR(de)}`:'a média dos últimos 6 meses',valor:()=>media,dia:()=>null}}
 let memo=null;
 function painel(){const h=hojeIso(),chave=[h,db.orders.length,db.receipts.length,(db.payables||[]).length,(db.bankTx||[]).length,window.Metas?.resumo?.()?.length||0,(window.Estoque?.lista?.()||[]).length].join('|');if(memo?.chave===chave)return memo.v;
  const d=dados(),w=d.w;
- // Vendas por dia (112 dias: 56 do gráfico e 56 do período anterior) e por semana fechada (8 semanas).
- const porDia=new Map();for(const o of db.orders){if(!valido(o)||o.date<dia(h,-111))continue;const x=porDia.get(o.date)||{v:0,n:0};x.v+=o.gross;x.n++;porDia.set(o.date,x)}
- const serie=[...Array(56)].map((_,i)=>{const dd=dia(h,i-55),x=porDia.get(dd)||{v:0,n:0},a=porDia.get(dia(dd,-56))||{v:0};return {d:dd,v:x.v,n:x.n,ant:a.v}});
+ // Vendas por dia (420 dias: as 8 semanas do gráfico, os 6 meses da média e o mesmo período do ano passado) e por semana fechada (8 semanas).
+ const porDia=new Map();let primeiro=null;for(const o of db.orders){if(!valido(o))continue;if(!primeiro||o.date<primeiro)primeiro=o.date;if(o.date<dia(h,-420))continue;const x=porDia.get(o.date)||{v:0,n:0};x.v+=o.gross;x.n++;porDia.set(o.date,x)}
+ const cmp=comparacaoVendas(porDia,h,primeiro);
+ const serie=[...Array(56)].map((_,i)=>{const dd=dia(h,i-55),x=porDia.get(dd)||{v:0,n:0};return {d:dd,v:x.v,n:x.n,ant:cmp.valor(dd)}});
  const semIni=k=>dia(w.ini,-7*k),somaSem=(f,k)=>{const a=semIni(k),b=dia(a,6);let s=0;for(let dd=a;dd<=b;dd=dia(dd,1))s+=f(dd);return s};
  const vendasSem=[...Array(8)].map((_,i)=>somaSem(dd=>porDia.get(dd)?.v||0,7-i));
  // Margem (pedidos com tarifa real e custo cadastrado).
@@ -87,7 +98,7 @@ function painel(){const h=hojeIso(),chave=[h,db.orders.length,db.receipts.length
  const est=new Map((window.Estoque?.lista?.()||[]).map(p=>[String(p.id),p]));
  const vitrine=[...prod.values()].filter(p=>p.v>0).sort((a,b)=>b.v-a.v).slice(0,6).map(p=>{const e=est.get(String(p.sku)),saldo=e&&Number.isFinite(Number(e.saldo))?Number(e.saldo):null,cob=saldo!=null&&p.q?saldo/(p.q/30):null;return {...p,m:p.vm?p.lucro/p.vm:null,foto:e?.imagem||'',cat:(db.products||[]).find(x=>String(x.id)===String(p.sku))?.categoria||'',saldo,cob}});
  const deHoje=db.orders.filter(o=>o.date===h&&valido(o));
- const v={d,serie,vendasSem,margemSem,cascata,canais,listaUf,totUf,origem,inter,interCF,caixaSem,diario,metas,acoes,vitrine,deHoje,metaDia:metaDiaria(metas,h),marcos:(db.gerencial?.marcos||[]).filter(m=>m.data>=serie[0].d&&m.data<=h)};
+ const v={d,serie,cmp,vendasSem,margemSem,cascata,canais,listaUf,totUf,origem,inter,interCF,caixaSem,diario,metas,acoes,vitrine,deHoje,metaDia:metaDiaria(metas,h),marcos:(db.gerencial?.marcos||[]).filter(m=>m.data>=serie[0].d&&m.data<=h)};
  memo={chave,v};return v}
 function metaDiaria(metas,h){const a=(metas||[]).find(x=>x.ind==='vendas');if(!a?.meta)return null;const [y,m]=h.split('-').map(Number);return a.meta/new Date(y,m,0).getDate()}
 // Fila de ações: cada item com o valor em jogo, ordenados do maior para o menor.
@@ -138,10 +149,10 @@ function blocoVendas(P){const s=P.serie,X0=40,X1=788,Y0=22,Y1=262,mx=Math.max(1,
  const meta=P.metaDia?`<rect class="meta" x="${X0}" width="${X1-X0}" y="${W(y(P.metaDia*1.1),1)}" height="${W(y(P.metaDia*.9)-y(P.metaDia*1.1),1)}"/><text class="metat" x="${X1}" y="${W(y(P.metaDia*1.1)-5,1)}" text-anchor="end">meta diária ${curto(P.metaDia)}</text>`:'';
  const segs=s.map((p,i)=>i&&new Date(p.d+'T12:00:00').getDay()===1?`<text class="ax" x="${W(x(i),1)}" y="${Y1+18}" text-anchor="middle">${dBR(p.d)}</text>`:'').join('');
  const marcos=P.marcos.map(m=>{const i=s.findIndex(p=>p.d===m.data);if(i<0)return '';return `<line class="mk" x1="${W(x(i),1)}" x2="${W(x(i),1)}" y1="${Y0}" y2="${Y1}"/><g class="mkf" transform="translate(${W(x(i),1)},${Y0})"><circle r="4"/></g><text class="mkt" x="${W(x(i)+7,1)}" y="${Y0+4}">${esc(m.texto)}</text>`}).join('');
- const alvo=s.map((p,i)=>`<rect class="hit" x="${W(x(i)-(X1-X0)/(s.length-1)/2,1)}" y="${Y0}" width="${W((X1-X0)/(s.length-1),1)}" height="${Y1-Y0}" data-tip="${esc(`<b>${new Date(p.d+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'})}</b><br>${money(p.v)} · ${p.n} pedidos<br><span>8 semanas antes: ${money(p.ant)}</span>`)}" data-i="${i}"/>`).join('');
+ const alvo=s.map((p,i)=>`<rect class="hit" x="${W(x(i)-(X1-X0)/(s.length-1)/2,1)}" y="${Y0}" width="${W((X1-X0)/(s.length-1),1)}" height="${Y1-Y0}" data-tip="${esc(`<b>${new Date(p.d+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'})}</b><br>${money(p.v)} · ${p.n} pedidos<br><span>${esc(P.cmp.modo==='ano'?`Ano passado (${new Date(P.cmp.dia(p.d)+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'})})`:P.cmp.rot)}: ${money(p.ant)}</span>`)}" data-i="${i}"/>`).join('');
  const tot=s.reduce((a,p)=>a+p.v,0),ant=s.reduce((a,p)=>a+p.ant,0),ult=s.at(-1);
- return `<section class="card rzcard rzvendas"><div class="rzhead"><div><h3>Vendas por dia</h3><p class="caption">Últimas 8 semanas · ${curto(tot)} <b class="${tot>=ant?'green':'red'}">${fp(pct(tot,ant))}</b> vs. as 8 anteriores</p></div>
-  <div class="rzleg"><span><i class="lv"></i>Vendas</span><span><i class="la"></i>8 semanas antes</span>${P.metaDia?'<span><i class="lm"></i>Meta</span>':''}</div></div>
+ return `<section class="card rzcard rzvendas"><div class="rzhead"><div><h3>Vendas por dia</h3><p class="caption">Últimas 8 semanas · ${curto(tot)} ${ant?`<b class="${tot>=ant?'green':'red'}">${fp(pct(tot,ant))}</b> vs. ${esc(P.cmp.vs)}`:''}</p></div>
+  <div class="rzleg"><span><i class="lv"></i>Vendas</span><span><i class="la"></i>${esc(P.cmp.rot)}</span>${P.metaDia?'<span><i class="lm"></i>Meta</span>':''}</div></div>
   <svg class="rzarea" viewBox="0 0 800 288" role="img" aria-label="Vendas por dia nas últimas 8 semanas"><defs><linearGradient id="rzgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(var(--ar))" stop-opacity=".38"/><stop offset="1" stop-color="rgb(var(--ar))" stop-opacity="0"/></linearGradient></defs>
    ${grade}${meta}${marcos}<path class="ant" d="${ln('ant')}"/><path class="ar" d="${ln('v')} L${X1},${Y1} L${X0},${Y1} Z"/><path class="ln" d="${ln('v')}"/><circle class="pt" cx="${W(x(s.length-1),1)}" cy="${W(y(ult.v),1)}" r="4.5"/>${segs}<line class="cross" x1="0" x2="0" y1="${Y0}" y2="${Y1}"/>${alvo}</svg></section>`}
 
@@ -294,5 +305,5 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-rs]');if(!
  if(k==='copiar'){const t=texto(dados());navigator.clipboard?.writeText(t).then(()=>toast('Resumo copiado. Cole no WhatsApp ou no e-mail.'),()=>toast('Não consegui copiar.'))}
  else if(k==='imagem')imagem();else if(k==='tv'&&!tv)modoTV()});
 addPage('resumo','doc2','Resumo da semana',view,'Vendas, margem, caixa e o que pede ação, num painel só. Pronto para mandar à diretoria.','',bind);
-window.Resumo={blocoCaixa,eixoCaixa,avisos:()=>new Date().getDay()===1?[['info','doc2','Resumo da semana pronto','Mande para a diretoria em um clique','resumo']]:[],painel,texto:()=>texto(dados())};
+window.Resumo={comparacaoVendas,blocoCaixa,eixoCaixa,avisos:()=>new Date().getDay()===1?[['info','doc2','Resumo da semana pronto','Mande para a diretoria em um clique','resumo']]:[],painel,texto:()=>texto(dados())};
 })();
