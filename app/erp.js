@@ -61,15 +61,18 @@ const MODS=[
 // (pedido do dono: "coloque o menu clientes, o que tem nele dentro do menu Vendas, aí pode chamar de Vendas / CRM e
 // coloque a folha dentro do menu Gestão"; e "Compras / Estoque"), ficaram 7: Vendas / CRM (Vendas, Atendimento e o
 // CRM), Compras / Estoque (com as Importações), Financeiro, Fiscal, Preços, Gestão (Orçamento, Resultado, Relatórios e a
-// Folha) e Cadastros. Só o agrupamento mudou: os módulos, as telas e as permissões (Perfis, por módulo) são os mesmos.
+// Folha) e Cadastros; em 15/12/2026 (pedido do dono: "separe o menu Relatórios… de dentro do Gestão") os Relatórios
+// viraram a aba própria (8 abas) e, no mesmo dia ("coloque o menu meio que em ordem alfabética, só mantenha o Início
+// no Início"), as abas em ordem alfabética, com o Início (e a estrela dos Favoritos) antes. Só o agrupamento mudou: os módulos, as telas e as permissões (Perfis, por módulo) são os mesmos.
 const SECOES=[
- {id:'ven',t:'Vendas / CRM',ic:'link',cor:'azul',aberto:true,mods:['ven','atd','crm']},
+ {id:'cfg',t:'Cadastros',ic:'folder',cor:'cinza',mods:['cad']},
  {id:'est',t:'Compras / Estoque',ic:'box',cor:'azul',aberto:true,mods:['est','imp']},
  {id:'fin',t:'Financeiro',ic:'wallet',cor:'verde',aberto:true,mods:['fin']},
  {id:'fis',t:'Fiscal',ic:'receipt',cor:'verde',mods:['fis']},
+ {id:'ges',t:'Gestão e resultado',curto:'Gestão',ic:'chart',cor:'ouro',mods:['orc','res','pes']},
  {id:'pre',t:'Preços e margem',curto:'Preços',ic:'tag',cor:'ouro',mods:['pre']},
- {id:'ges',t:'Gestão e resultado',curto:'Gestão',ic:'chart',cor:'ouro',mods:['orc','res','rel','pes']},
- {id:'cfg',t:'Cadastros',ic:'folder',cor:'cinza',mods:['cad']}];
+ {id:'rlt',t:'Relatórios',ic:'print',cor:'ouro',mods:['rel']},
+ {id:'ven',t:'Vendas / CRM',ic:'link',cor:'azul',aberto:true,mods:['ven','atd','crm']}];
 // O menu no topo (pedido do dono em 11/12/2026: "compra store ainda tem o menu na lateral, padronize!", o mesmo layout de
 // todos os Jarvis): na tela larga (a mesma largura da casca, comum/casca/menu_topo.js › LARGURA_TOPO) a lateral vira a
 // linha do alto, cada seção é uma aba com o nome curto e a lista abre suspensa embaixo, com os módulos lado a lado. Abaixo
