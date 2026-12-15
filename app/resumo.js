@@ -184,6 +184,12 @@ function blocoMapa(P){const g=geo(),l=P.listaUf;if(!g||!l.length)return '';const
    <div class="rzfatos">${tk?`<p><b>Maior ticket:</b> ${tk.uf}, ${money(tk.v/tk.n)}</p>`:''}${fr?`<p><b>Frete mais caro:</b> ${fr.uf}, ${money(fr.frete/fr.nf)} por pedido</p>`:''}${P.origem&&nTot?`<p><b>Fora de ${P.origem}:</b> ${p1(nInter/nTot)} dos pedidos${P.interCF?`, ${P.interCF} para consumidor final (geram DIFAL)`:''}</p>`:''}</div>
    <div class="rzescala" aria-hidden="true"><span>menos</span>${[1,2,3,4,5].map(n=>`<i class="n${n}"></i>`).join('')}<span>mais</span></div></div></div></section>`}
 
+// Os valores do eixo do caixa (15/12/2026, o dono: "olha como estão os números nesse gráfico"): o mais alto no alto, o
+// mais baixo (negativo) embaixo, onde a linha chega, e o zero na linha tracejada só quando não encosta nos outros dois
+// (com o saldo de R$ 18 mil e o mínimo de −R$ 1,3 mi, o "−1,3 mi" saía em cima do "18 mil", na altura do zero).
+function eixoCaixa(mn,mx,y,Y1,X0){const t=(v,yy)=>`<text class="ax" x="${X0-6}" y="${W(yy+4,1)}" text-anchor="end">${v}</text>`,yt=y(mx/1.08),y0=y(0);
+ if(mn>=0)return t(eixo(mx/1.08),yt)+t('0',Y1);
+ return t(eixo(mx/1.08),yt)+t(eixo(mn),y(mn))+(y0-yt>14&&Y1-y0>14?t('0',y0):'')}
 function blocoCaixa(P){const D=P.diario;if(!D?.L?.length)return `<section class="card rzcard"><div class="rzhead"><h3>Caixa dos próximos 30 dias</h3></div><div class="rzvazio"><p>Cadastre a conta do banco e importe o extrato para ver a projeção do caixa.</p><button class="small primary" data-nav="cadcontas">Cadastrar conta</button></div></section>`;
  const L=D.L,vals=L.map(l=>l.saldo),mn=Math.min(0,...vals),mx=Math.max(...vals)*1.08||1,X0=50,X1=520,Y0=20,Y1=176,x=i=>X0+(X1-X0)*i/(L.length-1),y=v=>Y1-(Y1-Y0)*(v-mn)/(mx-mn||1);
  const iHoje=L.findIndex(l=>!l.real),fut=L.slice(Math.max(0,iHoje-1)),minF=fut.reduce((m,l)=>l.saldo<m.saldo?l:m,fut[0]),iMin=L.indexOf(minF);
@@ -194,10 +200,10 @@ function blocoCaixa(P){const D=P.diario;if(!D?.L?.length)return `<section class=
  return `<section class="card rzcard"><div class="rzhead"><div><h3>Caixa: 14 dias atrás e 30 à frente</h3><p class="caption">Hoje ${money(D.hojeSaldo)}${D.aplic?` + ${curto(D.aplic)} aplicado`:''} · menor saldo previsto <b class="${tom}">${money(minF.saldo)}</b> em ${dBR(minF.d)}</p></div></div>
   <svg class="rzcx" viewBox="0 0 540 200" role="img" aria-label="Saldo de caixa realizado e previsto"><defs><linearGradient id="rzgC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--rz-azul)" stop-opacity=".32"/><stop offset="1" stop-color="var(--rz-azul)" stop-opacity="0"/></linearGradient></defs>
    ${mn<0?`<line class="z" x1="${X0}" x2="${X1}" y1="${W(y(0),1)}" y2="${W(y(0),1)}"/>`:''}<line class="g" x1="${X0}" x2="${X1}" y1="${Y1}" y2="${Y1}"/>
-   <text class="ax" x="${X0-6}" y="${W(y(mx/1.08)+4,1)}" text-anchor="end">${eixo(mx/1.08)}</text><text class="ax" x="${X0-6}" y="${W(y(Math.max(mn,0))+4,1)}" text-anchor="end">${mn<0?eixo(mn):'0'}</text>
+   ${eixoCaixa(mn,mx,y,Y1,X0)}
    <path class="real" d="${ln(0,Math.max(1,iHoje))}"/><path class="ar" d="${area}"/><path class="prev" d="${ln(Math.max(0,iHoje-1),L.length)}"/>
    <line class="hoje" x1="${W(x(iHoje),1)}" x2="${W(x(iHoje),1)}" y1="${Y0}" y2="${Y1}"/><text class="ax" x="${W(x(iHoje),1)}" y="${Y1+16}" text-anchor="middle">hoje</text>
-   <circle class="min ${tom}" cx="${W(x(iMin),1)}" cy="${W(y(minF.saldo),1)}" r="6"/><text class="mint" x="${W(Math.min(X1-60,Math.max(X0+60,x(iMin))),1)}" y="${W(Math.min(Y1-6,y(minF.saldo)+22),1)}" text-anchor="middle">menor: ${curto(minF.saldo)}</text>
+   <circle class="min ${tom}" cx="${W(x(iMin),1)}" cy="${W(y(minF.saldo),1)}" r="6"/><text class="mint" x="${W(Math.min(X1-60,Math.max(X0+60,x(iMin))),1)}" y="${W(y(minF.saldo)>Y1-24?y(minF.saldo)-12:y(minF.saldo)+22,1)}" text-anchor="middle">menor: ${curto(minF.saldo)}</text>
    <text class="ax" x="${X1}" y="${Y1+16}" text-anchor="end">${dBR(L.at(-1).d)}</text><line class="cross" x1="0" x2="0" y1="${Y0}" y2="${Y1}"/>${alvo}</svg>
   <div class="rzbts"><button class="small" data-nav="fluxo">Ver fluxo de caixa</button><button class="small" data-nav="pagar">Contas a pagar</button><button class="small" data-nav="reconcile">Repasses a receber</button><button class="small" data-nav="saldosreceber">Saldos por plataforma</button></div></section>`}
 
@@ -288,5 +294,5 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-rs]');if(!
  if(k==='copiar'){const t=texto(dados());navigator.clipboard?.writeText(t).then(()=>toast('Resumo copiado. Cole no WhatsApp ou no e-mail.'),()=>toast('Não consegui copiar.'))}
  else if(k==='imagem')imagem();else if(k==='tv'&&!tv)modoTV()});
 addPage('resumo','doc2','Resumo da semana',view,'Vendas, margem, caixa e o que pede ação, num painel só. Pronto para mandar à diretoria.','',bind);
-window.Resumo={avisos:()=>new Date().getDay()===1?[['info','doc2','Resumo da semana pronto','Mande para a diretoria em um clique','resumo']]:[],painel,texto:()=>texto(dados())};
+window.Resumo={blocoCaixa,eixoCaixa,avisos:()=>new Date().getDay()===1?[['info','doc2','Resumo da semana pronto','Mande para a diretoria em um clique','resumo']]:[],painel,texto:()=>texto(dados())};
 })();
