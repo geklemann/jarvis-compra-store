@@ -139,7 +139,7 @@ function carga(){const [a,m]=month.split('-').map(Number),i0=`${month}-01`,f0=`$
 const cargaChave=()=>carga().join('|');
 async function carregar(){if(st.carregando||!window.Cloud?.client)return;st.carregando=true;
  try{st.mesCarregado=cargaChave();const [ini,fim]=carga();
-  const [n,g]=await Promise.all([Cloud.client.from('difal_notas').select('*').eq('workspace_id',Cloud.ws).gte('emissao',ini).lte('emissao',fim).order('emissao',{ascending:false}).limit(5000),
+  const [n,g]=await Promise.all([Cloud.client.from('difal_notas').select('*').eq('workspace_id',Cloud.ws).gte('emissao',ini).lte('emissao',fim+'T23:59:59').order('emissao',{ascending:false}).limit(5000),
    Cloud.client.from('gnre_guias').select('id,uf,tipo,referencia,receita,notas,valor_icms,valor_fcp,total,vencimento,status,ambiente,recibo,linha_digitavel,codigo_barras,nosso_numero,motivos,payable_id,created_at,updated_at,retorno').eq('workspace_id',Cloud.ws).order('created_at',{ascending:false}).limit(500)]);
   if(n.error)throw n.error;if(g.error)throw g.error;st.notas=n.data||[];st.guias=g.data||[];await carregarNoLote()}
  catch(e){st.notas=st.notas||[];st.guias=st.guias||[];toast('DIFAL: '+e.message)}finally{st.carregando=false}
@@ -154,7 +154,9 @@ async function carregarNoLote(){const m=new Map();try{const [lg,ls]=await Promis
 // Emitida em produção, com a linha completa e o título em aberto, fora de lote: pode ir para a remessa do Itaú.
 function vaiAoBanco(g){if(g.status!=='emitida'||g.ambiente!=='producao'||!g.payable_id||st.noLote?.has(g.id))return false;if(String(g.linha_digitavel||'').replace(/\D/g,'').length!==48)return false;
  const p=(db.payables||[]).find(x=>x.id===g.payable_id);return !p||['aberto','parcial'].includes(p.status)}
-const noDia=x=>!st.dia||(x.emissao>=st.dia&&x.emissao<=fimP());
+// A emissão vem com hora (2026-12-15T14:30:00): compara só o dia, senão as notas do último dia do período ficam de fora.
+const diaEmissao=x=>String(x.emissao||'').slice(0,10);
+const noDia=x=>!st.dia||(diaEmissao(x)>=st.dia&&diaEmissao(x)<=fimP());
 const dBRc=d=>new Date(d+'T12:00').toLocaleDateString('pt-BR');
 // ─────────── Andamento da GNRE (14/12/2026, pedido do dono: "num canto, com imagem, quantas guias existem e quantas
 // já foram geradas", para o usuário não se perder e ter o mínimo de trabalho) ───────────
