@@ -513,11 +513,13 @@ function autoHtml(){const a=agendaGnre(fcfg()),dis=pode()?'':'disabled',prox=pro
   <p class="dfag-prox">${a.ligada?(prox?`Roda ${esc(resumoAgenda(a))}. <b>Próxima vez: ${esc(pr)}.</b>`:esc(resumoAgenda(a))):'Desligada: nada é preparado nem enviado sozinho.'}</p>
  </div>
  <p class="caption">Em cada horário o Jarvis prepara as guias das notas sem guia dos últimos 7 dias (as notas do Bling são lidas a cada 2 minutos) e avisa no celular e no e-mail (marque “Guias GNRE prontas para enviar” em Alertas e relatórios). No modo de enviar sozinho, manda ao portal em lotes pequenos (os grandes travam “em processamento” no portal), consulta o resultado, lança cada guia emitida no contas a pagar e reenvia sozinho as recusas passageiras; acompanhe no Andamento da GNRE e em Não processados. Pagar continua sendo com você: “Levar para o banco (Itaú)” em Guias e a remessa em Lotes importados. Notas de estados com inscrição seguem na apuração mensal.</p></section>`}
-// O emitente tem uma fonte só (Emitente na guia): o antigo "CEP por estado" não entra mais nas guias (uma guia de MT saía
-// com outro CEP que as demais). Se ainda houver algum gravado, o quadro só mostra e deixa remover.
-function cepUfHtml(){const m=fcfg().gnre_cep_uf||{},l=Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0]));if(!l.length)return '';
- return `<section class="card"><h3>CEP do emitente por estado (não é mais usado)</h3><p class="caption">Todas as guias levam o CEP do Emitente na guia (${esc(cepFmt(fcfg().emitente?.cep))}), que deve ser o CEP do município do código IBGE informado. Os CEPs abaixo ficaram de uma configuração antiga e podem ser removidos.</p>
- <div class="tablewrap"><table><thead><tr><th>Estado</th><th>CEP antigo</th><th></th></tr></thead><tbody>${l.map(([u,c])=>`<tr><td><strong>${u}</strong></td><td>${esc(cepFmt(c))}</td><td>${pode()?`<button class="small quiet" data-cepuf-tirar="${u}">${icon('x')} Remover</button>`:''}</td></tr>`).join('')}</tbody></table></div></section>`}
+// CEP Emitente (ajustado), 15/12/2026 (pedido do dono: "deixe a opção de incluir e remover"): por UF favorecida, o CEP que
+// vai no emitente da guia no lugar do CEP do cadastro (MT ainda não reconhece o CEP atual de Timbó: 89120-000). O
+// servidor lê o mesmo gnre_cep_uf (cepEmitenteNaGuia em _shared/gnre_regras.ts).
+function cepUfHtml(){const m=fcfg().gnre_cep_uf||{},l=Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0])),livres=UFS.filter(u=>!m[u]&&u!==fcfg().uf);
+ return `<section class="card"><h3>CEP Emitente (ajustado)</h3><p class="caption">Nas guias dos estados abaixo, o emitente vai com este CEP no lugar do CEP do Emitente na guia (${esc(cepFmt(fcfg().emitente?.cep))}). Use quando a SEFAZ do estado ainda não reconhece o CEP atual do município (por exemplo, MT com 89.120-000). Os outros estados levam o CEP do cadastro.</p>
+ <div class="tablewrap"><table><thead><tr><th>Estado</th><th>CEP na guia</th><th></th></tr></thead><tbody>${l.map(([u,c])=>`<tr><td><strong>${u}</strong></td><td>${esc(cepFmt(c))}</td><td>${pode()?`<button class="small quiet" data-cepuf-tirar="${u}">${icon('x')} Remover</button>`:''}</td></tr>`).join('')||'<tr><td colspan="3" class="caption">Nenhum: todas as guias levam o CEP do cadastro.</td></tr>'}</tbody></table></div>
+ ${pode()?`<div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:10px"><div class="field"><label for="dfCepUfUf">Estado</label><select id="dfCepUfUf" data-cepuf-uf>${livres.map(u=>`<option value="${u}">${u}</option>`).join('')}</select></div><div class="field"><label for="dfCepUfCep">CEP na guia</label><input id="dfCepUfCep" data-cepuf-cep inputmode="numeric" maxlength="10" placeholder="00.000-000"></div><button class="small" data-cepuf-incluir>${icon('plus')} Incluir</button></div>`:''}</section>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-df-agdias],[data-df-agfreq],[data-df-aghoradel],[data-df-aghoramais]');if(!b||b.disabled||!pode())return;e.preventDefault();
  const a0=agendaGnre(fcfg()),d=b.dataset;let p=null;
  if(d.dfAgdias)p={dias:d.dfAgdias==='uteis'?[1,2,3,4,5]:[0,1,2,3,4,5,6]};
@@ -526,6 +528,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-df-agdias]
  else if(d.dfAghoramais!=null){const ult=a0.horas.at(-1),n=ult?Math.min(23,Number(ult.slice(0,2))+2):6,h=String(n).padStart(2,'0')+':00';p={horas:a0.horas.includes(h)?[...a0.horas,'23:00']:[...a0.horas,h]}}
  if(!p)return;const a=salvarAgenda(p);audit('GNRE automática','agenda: '+resumoAgenda(a));render()});
 document.addEventListener('click',e=>{if(e.target.closest('[data-df-avisosfechar]')){st.avisosGnre=[];render();return}
+ if(!pode())return;
+ if(e.target.closest('[data-cepuf-incluir]')){const u=String($('[data-cepuf-uf]')?.value||'').toUpperCase(),c=String($('[data-cepuf-cep]')?.value||'').replace(/\D/g,'');
+  if(!UFS.includes(u))return toast('Escolha o estado.');if(c.length!==8)return toast('O CEP tem 8 dígitos.');
+  salvarFiscal({gnre_cep_uf:{...(fcfg().gnre_cep_uf||{}),[u]:c}});audit('GNRE: CEP Emitente (ajustado)',`${u}: ${cepFmt(c)}`);toast(`${u}: as guias levam o CEP ${cepFmt(c)}.`);render();return}
  const b=e.target.closest('[data-cepuf-tirar]');if(!b)return;const m={...(fcfg().gnre_cep_uf||{})};
- const u=b.dataset.cepufTirar;delete m[u];salvarFiscal({gnre_cep_uf:m});audit('GNRE: CEP do emitente por estado',`${u} removido`);toast(`${u} removido: as guias usam o CEP do emitente.`);render()});
+ const u=b.dataset.cepufTirar;delete m[u];salvarFiscal({gnre_cep_uf:m});audit('GNRE: CEP Emitente (ajustado)',`${u} removido`);toast(`${u} removido: as guias de ${u} levam o CEP do cadastro.`);render()});
 })();
