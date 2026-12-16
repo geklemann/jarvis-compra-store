@@ -17,8 +17,8 @@ const st={trocar:false,ocupado:false};
 // Emissão de NF-e pela Focus NFe em espera (16/12/2026, pedido do dono: "por enquanto vamos deixar em standby a parte da
 // emissão das notas usando o Focus… deixe guardado, só remova da tela"). Com true, o quadro esconde os usos da Focus
 // (Emissão de NF-e e Notas de compra da SEFAZ), o aviso da cópia da Focus e a marca "Enviar também à Focus NFe" (sem
-// ela, a instalação não manda o certificado à Focus). Para voltar, basta trocar para false: o resto ficou como estava.
-const FOCUS_EM_ESPERA=true;
+// ela, a instalação não manda o certificado à Focus). Segue window.NfeEspera (app/app.js): o resto ficou como estava.
+const FOCUS_EM_ESPERA=window.NfeEspera?.ativa===true;
 const usoFocus=u=>u?.acao==='focus'||/focus/i.test(`${u?.id||''} ${u?.nome||''}`);
 const TITULO='Certificado digital da empresa';
 const dBR=d=>d?new Date(d).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'—';

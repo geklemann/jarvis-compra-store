@@ -992,6 +992,9 @@ body.light .imp-mar{--mar-a:#bfe6f7;--mar-b:#8ccbe8;--terra:#e9e2cf;--rota:#0b6f
 .side .menu button.bloqueado,.dropmenu .dropitem.bloqueado{opacity:.45;filter:grayscale(1)}
 .side .menu button.bloqueado:hover,.dropmenu .dropitem.bloqueado:hover{opacity:.62;background:transparent}
 .side .menu button.bloqueado{cursor:not-allowed}
+/* Telas da emissão de NF-e em espera (window.NfeEspera): apagadas como as bloqueadas, mas abrem o aviso. */
+.side .menu button.emespera,.dropmenu .dropitem.emespera,.mrapido.emespera{opacity:.5;filter:grayscale(1)}
+.side .menu button.emespera:hover,.mrapido.emespera:hover{opacity:.7}
 .navlock{display:inline-flex;align-items:center;margin-left:auto;opacity:.7}
 .navlock svg{width:14px;height:14px}
 /* Preços e margem (web/precificacao.js, formacao.js, margem.js): uma conta só, as mesmas palavras em todas as telas */

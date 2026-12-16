@@ -23,7 +23,7 @@ async function carregar(forca){if(st.carregando||!window.Cloud?.ws||(!forca&&Dat
  st.carregando=false;st.em=Date.now();redesenhar()}
 
 const quando=iso=>iso?new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
-function view(){if(!window.Cloud?.ws)return '<div class="empty">Entre na conta para usar o faturamento automático.</div>';
+function view(){if(nfeEmEspera())return NfeEspera.aviso();if(!window.Cloud?.ws)return '<div class="empty">Entre na conta para usar o faturamento automático.</div>';
  if(!st.log&&!st.carregando)carregar(true);
  const c=cfg(),f=fiscal(),est=st.estado||{},ult=est.ultima||{},L=st.log||[],pode=dono();
  const prodNfe=f.ambiente==='producao',modo=c.modo==='producao'?'producao':'ensaio',pausado=est.pausado&&!(c.retomar_em&&c.retomar_em>est.pausado.em);

@@ -39,6 +39,13 @@ document.body.classList.toggle('light',db.theme==='light');
 function save(){if(loadFailure)return false;try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch{toast('O navegador não permitiu salvar. Exporte um backup antes de sair.');return false}}
 function audit(action,detail){paymentIndex=null;const actor=window.Cloud?.session?.user?.email;db.audit.unshift({id:uid(),time:new Date().toISOString(),action,detail,...(actor?{actor}:{})});save()}
 function uid(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)}
+// Emissão de NF-e pelo Jarvis em espera (16/12/2026, pedido do dono: "por enquanto vamos deixar em standby a parte da
+// emissão das notas usando o Focus… em breve voltaremos"). Com ativa = true, as telas de emissão (Emitir NF-e, Notas
+// emitidas, Configuração da NF-e, Notas de devolução e as abas Emissão de NF-e e Automático do Faturamento) mostram só o
+// aviso abaixo, e o quadro do certificado esconde a parte da Focus. O código de tudo ficou como estava: para voltar,
+// troque para false.
+window.NfeEspera={ativa:true,aviso:()=>`<div class="notice" style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center"><span><strong>Ainda não liberado o acesso para emissão de nota.</strong> Consulte o suporte do Jarvis pela Central de ajuda.</span><button class="small" data-nav="suporte">${icon('help')} Abrir a Central de ajuda</button></div>`};
+const nfeEmEspera=()=>window.NfeEspera?.ativa===true;
 // Mensagens ao cliente não citam o fornecedor técnico da NF-e (os erros do servidor vêm com o nome dele).
 function semFornecedor(s){return String(s??'').replace(/\s*\(FOCUS_NFE_TOKEN\)/g,'').replace(/\b([dn])o Focus( NFe)?\b/g,'$1o emissor de notas').replace(/\bFocus( NFe)?\b/g,'Emissor de notas')}
 function toast(s){$('#toast').className='toastshow';$('#toast').textContent=semFornecedor(s);clearTimeout(toast.timer);toast.timer=setTimeout(()=>{$('#toast').className='';$('#toast').textContent=''},4500)}

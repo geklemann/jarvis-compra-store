@@ -145,6 +145,11 @@ const modNoMenu=m=>window.Perfis?.moduloVisivel?.(m.id)!==false&&(m.id!=='pes'||
 // permissão. telaBloq/modBloq = existe mas o perfil/plano não libera → fica em cinza, o clique avisa e o shell redireciona.
 const telaExiste=id=>navItems.some(n=>n[0]===id)&&(id!=='crmfases'||window.CRMx?.nicho?.()!==false)&&!crmCobre(id);
 const telaBloq=id=>telaExiste(id)&&window.Perfis?.paginaVisivel?.(id)===false;
+// Telas da emissão de NF-e em espera (window.NfeEspera, app/app.js; 16/12/2026, pedido do dono: "deixe o menu lá, só
+// assim meio em cinza, apagado, com o aviso de que ainda não está liberado"): ficam no menu, apagadas, e abrem o aviso.
+const TELAS_NFE=['nfemitir','nfnotas','nfconfig','nfdevolucao'],telaEspera=id=>window.NfeEspera?.ativa===true&&TELAS_NFE.includes(id);
+const ESPERA_TIT=' title="Ainda não liberado o acesso para emissão de nota: consulte o suporte do Jarvis"';
+const espera=id=>telaEspera(id)?' emespera':'',esperaTit=id=>telaEspera(id)?ESPERA_TIT:'';
 const modExiste=m=>(m.id!=='pes'||window.Ponto?.acesso===true);
 const modBloq=m=>modExiste(m)&&window.Perfis?.moduloVisivel?.(m.id)===false;
 // Módulo como aparece no menu: a tela principal (VISAO) no topo e, abaixo, os grupos com as telas visíveis, na ordem do
@@ -167,7 +172,7 @@ shell=function(){grpGeracao++;ordenarMenus();if(crmCobre(page))page=DUP_CRM[page
  const item=id=>{const n=navItems.find(x=>x[0]===id);if(!n)return '';const c=contagens();const badge=id==='pagar'&&c.vencidos.length?c.vencidos.length:id==='concbanco'&&c.extrato?c.extrato:id==='equipe'&&c.acessos?c.acessos:id==='atendimento'?(window.Atendimento?.abertos?.()||0):0;
   const bloq=telaBloq(id);
   const fav=favs.includes(id);
-  return `<div class="mlinha${fav?' fav':''}"><button data-nav="${id}" class="${page===id?'active':''}${bloq?' bloqueado':''}"${page===id?' aria-current="page"':''}${bloq?' title="Sem acesso — peça ao administrador para liberar em Equipe e acessos"':''}>${ico(n[1],17)}<span>${n[2]}</span>${bloq?`<i class="navlock" aria-label="sem acesso">${ico('lock',14)}</i>`:badge?`<em class="navcount">${badge}</em>`:''}</button><button type="button" class="mfav" data-mfav="${id}" aria-pressed="${fav}" aria-label="${esc(fav?`Tirar ${n[2]} dos favoritos`:`Marcar ${n[2]} como favorito`)}" title="${fav?'Tirar dos favoritos':'Marcar como favorito'}">${ico('estrela',13)}</button></div>`};
+  return `<div class="mlinha${fav?' fav':''}"><button data-nav="${id}" class="${page===id?'active':''}${bloq?' bloqueado':espera(id)}"${page===id?' aria-current="page"':''}${bloq?' title="Sem acesso — peça ao administrador para liberar em Equipe e acessos"':esperaTit(id)}>${ico(n[1],17)}<span>${n[2]}</span>${bloq?`<i class="navlock" aria-label="sem acesso">${ico('lock',14)}</i>`:telaEspera(id)?`<i class="navlock" aria-label="ainda não liberado">${ico('lock',14)}</i>`:badge?`<em class="navcount">${badge}</em>`:''}</button><button type="button" class="mfav" data-mfav="${id}" aria-pressed="${fav}" aria-label="${esc(fav?`Tirar ${n[2]} dos favoritos`:`Marcar ${n[2]} como favorito`)}" title="${fav?'Tirar dos favoritos':'Marcar como favorito'}">${ico('estrela',13)}</button></div>`};
  const meses=[...new Set([month,...db.orders.map(o=>o.date.slice(0,7)),...P().map(t=>t.vencimento.slice(0,7))])].filter(m=>m>='2020'&&m<=hoje().slice(0,7)).sort().reverse().slice(0,36); // nada de mês futuro (sem dados)
  const emp=esc(window.Marca?.nome?.()||window.Cloud?.wsName||'Minha empresa');
  const modHTML=m=>{const e=estrutura(m,telaExiste),ids=e.ids,unico=ids.length===1&&!m.plataformas,ativo=m.id===M.id,aberto=(menuSel??M.id)===m.id,cab=e.grupos.length>1,mb=modBloq(m);
@@ -177,7 +182,7 @@ shell=function(){grpGeracao++;ordenarMenus();if(crmCobre(page))page=DUP_CRM[page
  const navHTML=()=>{const vis=MODS.filter(modExiste),ini=vis.filter(m=>m.id==='ini'),secs=secoesComMods(vis.filter(m=>m.id!=='ini')),estado=lerLat('secoes',{});
   const todas=new Set(vis.flatMap(m=>estrutura(m,telaExiste).ids));
   const linha=(id,emFav)=>{const n=navItems.find(x=>x[0]===id);if(!n||!todas.has(id))return '';const fav=favs.includes(id),md=MODS.find(m=>m.id===modDe(id));
-   return `<div class="mlinha${fav?' fav':''}"><button data-nav="${id}" class="mrapido${page===id?' active':''}${telaBloq(id)?' bloqueado':''}"${page===id?' aria-current="page"':''}>${ico(n[1],16)}<span>${esc(n[2])}<small>${esc(md?.t||'')}</small></span></button><button type="button" class="mfav" data-mfav="${id}" aria-pressed="${fav}" aria-label="${esc(fav?`Tirar ${n[2]} dos favoritos`:`Marcar ${n[2]} como favorito`)}" title="${fav?'Tirar dos favoritos':'Marcar como favorito'}">${ico('estrela',13)}</button></div>`};
+   return `<div class="mlinha${fav?' fav':''}"><button data-nav="${id}" class="mrapido${page===id?' active':''}${telaBloq(id)?' bloqueado':espera(id)}"${page===id?' aria-current="page"':''}${esperaTit(id)}>${ico(n[1],16)}<span>${esc(n[2])}<small>${esc(md?.t||'')}</small></span></button><button type="button" class="mfav" data-mfav="${id}" aria-pressed="${fav}" aria-label="${esc(fav?`Tirar ${n[2]} dos favoritos`:`Marcar ${n[2]} como favorito`)}" title="${fav?'Tirar dos favoritos':'Marcar como favorito'}">${ico('estrela',13)}</button></div>`};
   const fl=favs.map(id=>linha(id,true)).filter(Boolean),ul=maisUsados(lerLat('uso',{}),favs).map(id=>linha(id,false)).filter(Boolean);
   const bloco=(cls,rot,ic,l)=>l.length?`<div class="mbloco ${cls}" role="group" aria-label="${rot}"><span class="mbloco-rot">${ico(ic,13)}${rot}</span>${l.join('')}</div>`:'';
   const c=contagens(),selo=id=>id==='pagar'?c.vencidos.length:id==='concbanco'?c.extrato:id==='equipe'?c.acessos:id==='atendimento'?(window.Atendimento?.abertos?.()||0):0;
@@ -201,7 +206,7 @@ shell=function(){grpGeracao++;ordenarMenus();if(crmCobre(page))page=DUP_CRM[page
   const idsDe=ms=>ms.flatMap(m=>estrutura(m,telaExiste).ids);
   const todas=new Set(idsDe(vis));
   const linha=id=>{const n=navItems.find(x=>x[0]===id);if(!n||!todas.has(id))return '';const fav=favs.includes(id),md=MODS.find(m=>m.id===modDe(id));
-   return `<div class="mlinha${fav?' fav':''}"><button data-nav="${id}" class="mrapido${page===id?' active':''}${telaBloq(id)?' bloqueado':''}"${page===id?' aria-current="page"':''}>${ico(n[1],16)}<span>${esc(n[2])}<small>${esc(md?.t||'')}</small></span></button><button type="button" class="mfav" data-mfav="${id}" aria-pressed="${fav}" aria-label="${esc(fav?`Tirar ${n[2]} dos favoritos`:`Marcar ${n[2]} como favorito`)}" title="${fav?'Tirar dos favoritos':'Marcar como favorito'}">${ico('estrela',13)}</button></div>`};
+   return `<div class="mlinha${fav?' fav':''}"><button data-nav="${id}" class="mrapido${page===id?' active':''}${telaBloq(id)?' bloqueado':espera(id)}"${page===id?' aria-current="page"':''}${esperaTit(id)}>${ico(n[1],16)}<span>${esc(n[2])}<small>${esc(md?.t||'')}</small></span></button><button type="button" class="mfav" data-mfav="${id}" aria-pressed="${fav}" aria-label="${esc(fav?`Tirar ${n[2]} dos favoritos`:`Marcar ${n[2]} como favorito`)}" title="${fav?'Tirar dos favoritos':'Marcar como favorito'}">${ico('estrela',13)}</button></div>`};
   const fl=favs.map(linha).filter(Boolean),ul=maisUsados(lerLat('uso',{}),favs).map(linha).filter(Boolean);
   const bloco=(rot,ic,l)=>l.length?`<div class="mtopo-bloco"><div class="mtopo-mod-cab">${ico(ic,14)}<span>${rot}</span></div>${l.join('')}</div>`:'';
   const favCorpo=fl.length||ul.length?`<div class="mtopo-cols">${bloco('Favoritos','estrela',fl)}${bloco('Mais usados por você','clock',ul)}</div>`:`<p class="mtopo-vazio">Marque uma tela com a estrela (ao passar o mouse sobre ela) para ela ficar aqui. As que você mais abre aparecem sozinhas.</p>`;
@@ -236,7 +241,7 @@ window.Iniciais=iniciais; // o mesmo círculo no topo e dentro do menu do usuár
 const saudacao=()=>{const h=new Date().getHours(),n=nomeUsuario();return `${h<12?'Bom dia':h<18?'Boa tarde':'Boa noite'}${n?', '+n:''}`};
 
 // Menus suspensos do cabeçalho: "+ Novo", avisos e empresa.
-function drop(html,anchor){html=String(html).replace(/<button class="dropitem" data-nav="([a-z]+)">/g,(m,id)=>window.Perfis?.paginaVisivel?.(id)===false?`<button class="dropitem bloqueado" title="Sem acesso — peça ao administrador para liberar em Equipe e acessos" data-nav="${id}">`:m);const r=anchor.getBoundingClientRect(),d=$('#erpdrop');d.innerHTML=`<div class="dropmenu" style="top:${r.bottom+8}px;--drop-top:${Math.round(r.bottom+8)}px;${r.left>innerWidth/2?`right:${Math.max(12,innerWidth-r.right)}px`:`left:${r.left}px`}">${html}</div>`}
+function drop(html,anchor){html=String(html).replace(/<button class="dropitem" data-nav="([a-z]+)">/g,(m,id)=>window.Perfis?.paginaVisivel?.(id)===false?`<button class="dropitem bloqueado" title="Sem acesso — peça ao administrador para liberar em Equipe e acessos" data-nav="${id}">`:telaEspera(id)?`<button class="dropitem emespera"${ESPERA_TIT} data-nav="${id}">`:m);const r=anchor.getBoundingClientRect(),d=$('#erpdrop');d.innerHTML=`<div class="dropmenu" style="top:${r.bottom+8}px;--drop-top:${Math.round(r.bottom+8)}px;${r.left>innerWidth/2?`right:${Math.max(12,innerWidth-r.right)}px`:`left:${r.left}px`}">${html}</div>`}
 document.addEventListener('click',e=>{const dm=e.target.closest('.dropmenu');const b=e.target.closest('[data-erp]');if(!dm&&!b)$('#erpdrop')&&($('#erpdrop').innerHTML='');
  if(dm&&e.target.closest('[data-nav],[data-erp-go],a[href]'))setTimeout(()=>$('#erpdrop').innerHTML='',0);
  if(!b)return;const a=b.dataset.erp;
