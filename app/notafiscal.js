@@ -29,7 +29,7 @@ function totais(p){const it=p?.items||[],s=k=>it.reduce((a,i)=>a+(Number(i[k])||
  return {prod,frete,desc,total:prod+frete-desc,bcIcms:s('icms_base_calculo'),icms:s('icms_valor'),difal:s('icms_valor_uf_destino'),fcp:s('fcp_valor_uf_destino'),pis:s('pis_valor'),cofins:s('cofins_valor'),cbs:s('cbs_valor'),ibs:s('ibs_valor_total')}}
 
 // ─────────── Emitir NF-e ───────────
-function emitirView(){if(!nf.prods){carregar();return '<div class="empty">Carregando…</div>'}
+function emitirView(){if(nfeEmEspera())return NfeEspera.aviso();if(!nf.prods){carregar();return '<div class="empty">Carregando…</div>'}
  const prod=amb()==='producao',t=nf.sim?totais(nf.sim.payload):null,semNota=db.orders.filter(o=>!o.nf).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,300);
  const f=(k,t,extra='')=>`<div class="field" ${extra}><label>${t}</label><input data-nf-f="${k}" value="${esc(k.split('.').reduce((o,x)=>o?.[x],nf)??'')}"></div>`;
  return `<div class="nfamb ${prod?'prod':''}">${icon(prod?'alert':'nfe')}<div><strong>${prod?'PRODUÇÃO — a nota terá valor fiscal':'Homologação — nota de teste, sem valor fiscal'}</strong><small>${prod?'Confira tudo antes de emitir.':'Serve para validar dados e regras. O destinatário sai como "emitida em homologação".'} Ambiente e regras em Fiscal › Configuração da NF-e.</small></div></div>
@@ -85,7 +85,7 @@ async function emitir(b){if(!nf.conf){nf.conf=true;render();return}const prod=am
 
 // ─────────── Notas emitidas ───────────
 function listaNotas(){const q=normalized(nf.busca);return (nf.notas||[]).filter(n=>(!nf.amb||n.ambiente===nf.amb)&&({todas:true,autorizadas:n.status==='autorizado',rejeitadas:/erro|denegado/.test(n.status),canceladas:n.status==='cancelado',processando:/processando/.test(n.status)})[nf.filtro]&&(!q||normalized([n.pedido,n.numero,n.chave,n.ref,n.payload?.nome_destinatario,n.payload?.cpf_destinatario,n.payload?.cnpj_destinatario].join(' ')).includes(q)))}
-function notasView(){if(!nf.notas){carregar();return '<div class="empty">Carregando…</div>'}const all=nf.notas,mes=all.filter(n=>String(n.created_at).slice(0,7)===new Date().toISOString().slice(0,7)),aut=mes.filter(n=>n.status==='autorizado'),l=listaNotas();
+function notasView(){if(nfeEmEspera())return NfeEspera.aviso();if(!nf.notas){carregar();return '<div class="empty">Carregando…</div>'}const all=nf.notas,mes=all.filter(n=>String(n.created_at).slice(0,7)===new Date().toISOString().slice(0,7)),aut=mes.filter(n=>n.status==='autorizado'),l=listaNotas();
  const k=(t,v,s,c='')=>`<div class="card kpi"><span class="kpil">${t}</span><span class="kpiv ${c}">${v}</span><span class="kpis">${s}</span></div>`;
  return `<div class="grid kpis4">${k('Autorizadas no mês',aut.length,money(aut.reduce((a,n)=>a+Number(n.valor||0),0)))}${k('Rejeitadas / erro',all.filter(n=>/erro|denegado/.test(n.status)).length,'corrija e emita de novo',all.some(n=>/erro/.test(n.status))?'red':'')}${k('Canceladas',all.filter(n=>n.status==='cancelado').length,'no total')}${k('Ambiente atual',amb()==='producao'?'Produção':'Homologação',amb()==='producao'?'notas com valor fiscal':'notas de teste','')}</div>
  <div class="crmbar"><div class="segtabs">${[['todas','Todas'],['autorizadas','Autorizadas'],['processando','Processando'],['rejeitadas','Rejeitadas'],['canceladas','Canceladas']].map(([f,t])=>`<button class="${nf.filtro===f?'active':''}" data-nf-filtro="${f}">${t}</button>`).join('')}</div>

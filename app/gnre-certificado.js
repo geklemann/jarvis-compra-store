@@ -14,6 +14,12 @@
 // servidor confere). Sem certificado, o "XML do lote (enviar pelo site)" continua na aba Guias.
 (()=>{
 const st={trocar:false,ocupado:false};
+// Emissão de NF-e pela Focus NFe em espera (16/12/2026, pedido do dono: "por enquanto vamos deixar em standby a parte da
+// emissão das notas usando o Focus… deixe guardado, só remova da tela"). Com true, o quadro esconde os usos da Focus
+// (Emissão de NF-e e Notas de compra da SEFAZ), o aviso da cópia da Focus e a marca "Enviar também à Focus NFe" (sem
+// ela, a instalação não manda o certificado à Focus). Segue window.NfeEspera (app/app.js): o resto ficou como estava.
+const FOCUS_EM_ESPERA=window.NfeEspera?.ativa===true;
+const usoFocus=u=>u?.acao==='focus'||/focus/i.test(`${u?.id||''} ${u?.nome||''}`);
 const TITULO='Certificado digital da empresa';
 const dBR=d=>d?new Date(d).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'—';
 const dhBR=d=>d?new Date(d).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
@@ -34,20 +40,20 @@ function dados(c){const campo=(t,v)=>`<div><span class="caption">${t}</span><br>
  ${c.vencido?'<div class="notice red" style="margin:12px 0 0">O certificado venceu: o Portal GNRE recusa as guias e a SEFAZ recusa as notas. Renove o A1 com a autoridade certificadora e clique em <b>Trocar certificado</b>.</div>':c.vence_logo?`<div class="notice" style="margin:12px 0 0">Faltam ${c.dias} dia(s) para o certificado vencer. Renove o A1 com a autoridade certificadora e clique em <b>Trocar certificado</b> antes do vencimento.</div>`:''}`}
 function formulario(d){
  return `<div class="gc-form" style="margin-top:12px"><div class="grid two"><div><label for="gcArq">Arquivo do certificado (.pfx ou .p12)</label><input type="file" id="gcArq" accept=".pfx,.p12,application/x-pkcs12" style="width:100%"></div><div><label for="gcSenha">Senha do certificado</label><input type="password" id="gcSenha" name="gcSenhaCertificado" autocomplete="new-password" data-lpignore="true" data-1p-ignore spellcheck="false" style="width:100%" placeholder="A senha que veio com o A1"></div></div>
- <label class="row" style="gap:8px;margin-top:12px;color:var(--text)"><input type="checkbox" class="check" id="gcFocus" checked> Enviar também à Focus NFe, para a emissão das notas e as notas de compra da SEFAZ (substitui o certificado que estiver lá para este CNPJ)</label>
+ ${FOCUS_EM_ESPERA?'':`<label class="row" style="gap:8px;margin-top:12px;color:var(--text)"><input type="checkbox" class="check" id="gcFocus" checked> Enviar também à Focus NFe, para a emissão das notas e as notas de compra da SEFAZ (substitui o certificado que estiver lá para este CNPJ)</label>`}
  <div class="row wrap" style="margin-top:12px"><button class="primary small" data-gc-instalar ${st.ocupado?'disabled':''}>${icon('shield')} ${d.certificado_empresa?'Instalar o novo certificado':'Instalar'}</button>${st.trocar?'<button class="small quiet" data-gc-cancelar>Cancelar</button>':''}</div>
  <p class="caption">O Jarvis confere a senha, a validade e se o CNPJ do certificado é o do emitente da empresa, e grava o arquivo e a senha no cofre criptografado do servidor. A senha não fica guardada no navegador e o certificado nunca volta para a tela. Precisa da verificação em duas etapas ativa na sua conta (Segurança e integridade).</p></div>`}
 /** "Onde é usado": cada uso com a situação que o servidor mandou (usos) e, para quem administra, a ação de cada um. */
-function usos(d){const l=Array.isArray(d.usos)?d.usos:[];if(!l.length)return '';const ok=pode(d)&&!st.ocupado;
+function usos(d){const l=(Array.isArray(d.usos)?d.usos:[]).filter(u=>!FOCUS_EM_ESPERA||!usoFocus(u));if(!l.length)return '';const ok=pode(d)&&!st.ocupado;
  const botao=u=>!ok?'':u.acao==='focus'?`<button class="small" data-gc-focus>${icon('upload')} Enviar à Focus NFe</button>`:u.acao==='captura_ligar'?`<button class="small" data-gc-captura="1">${icon('check')} Liberar para a captura</button>`:u.acao==='captura_desligar'?`<button class="small quiet" data-gc-captura="0">Parar de usar na captura</button>`:'';
  return `<div class="gc-usos" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)"><h3>Onde é usado</h3>
  <ul style="list-style:none;padding:0;margin:8px 0 0">${l.map(u=>{const [cls,t]=SIT[u.situacao]||SIT.pendente,b=botao(u);
   return `<li data-gc-uso="${esc(u.id)}" style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="row wrap" style="justify-content:space-between;gap:8px"><strong>${esc(u.nome)}</strong><span class="badge ${cls}">${t}</span></div><p class="caption" style="margin:4px 0 0">${esc(u.texto)}</p>${b?`<div class="row wrap" style="margin-top:8px">${b}</div>`:''}</li>`}).join('')}</ul>
- <p class="caption">Remover o certificado daqui não tira a cópia que a Focus NFe já tem: para trocar lá, instale o novo e envie.</p></div>`}
+ ${FOCUS_EM_ESPERA?'':'<p class="caption">Remover o certificado daqui não tira a cópia que a Focus NFe já tem: para trocar lá, instale o novo e envie.</p>'}</div>`}
 function ambiente(d){const a=d.ambiente==='producao'?'producao':'homologacao',ok=pode(d);
  return `<div class="gc-amb" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)"><h3>Ambiente da GNRE</h3>
  <div class="segtabs" style="margin:10px 0 6px" role="group" aria-label="Ambiente da GNRE">${Object.entries(AMB).map(([k,t])=>`<button class="${a===k?'active':''}" data-gc-amb="${k}" aria-pressed="${a===k}" ${ok&&!st.ocupado?'':'disabled'}>${t}</button>`).join('')}</div>
- <p class="caption">${a==='producao'?'<b>Produção:</b> as guias enviadas têm valor de pagamento e viram título no contas a pagar.':'<b>Homologação:</b> as guias são de teste no Portal GNRE (não se pagam). Teste o envio e depois troque para produção.'}${d.ambiente_origem==='servidor'?' Ambiente definido no servidor até alguém escolher aqui.':''}${ok?'':' Só quem administra a empresa troca o ambiente.'} O ambiente da emissão das notas fica em Regras fiscais.</p></div>`}
+ <p class="caption">${a==='producao'?'<b>Produção:</b> as guias enviadas têm valor de pagamento e viram título no contas a pagar.':'<b>Homologação:</b> as guias são de teste no Portal GNRE (não se pagam). Teste o envio e depois troque para produção.'}${d.ambiente_origem==='servidor'?' Ambiente definido no servidor até alguém escolher aqui.':''}${ok?'':' Só quem administra a empresa troca o ambiente.'}${FOCUS_EM_ESPERA?'':' O ambiente da emissão das notas fica em Regras fiscais.'}</p></div>`}
 
 /** O quadro do certificado, onde é usado e o ambiente da GNRE. d = o diagnóstico da função gnre. */
 function html(d){
@@ -55,7 +61,7 @@ function html(d){
  if(d.erro)return `<section class="card" id="gnreCert"><h3>${TITULO}</h3><p class="caption">Não consegui ler a situação do certificado agora. Recarregue a página para tentar de novo.</p></section>`;
  const c=d.certificado_empresa,ok=pode(d),form=ok&&(!c||st.trocar);
  return `<section class="card" id="gnreCert"><div class="row wrap" style="justify-content:space-between"><h3>${TITULO}</h3>${selo(d)}</div>
- <p class="caption">O e-CNPJ A1 da empresa, um só para tudo o que a lei pede o certificado: o envio das guias da GNRE, a emissão das notas (pela Focus NFe) e a captura das notas recebidas.</p>
+ <p class="caption">O e-CNPJ A1 da empresa, um só para tudo o que a lei pede o certificado: ${FOCUS_EM_ESPERA?'o envio das guias da GNRE e a captura das notas recebidas.':'o envio das guias da GNRE, a emissão das notas (pela Focus NFe) e a captura das notas recebidas.'}</p>
  ${c?dados(c):d.origem==='servidor'?'<p class="caption" style="margin-top:10px">As guias saem com o certificado gravado no servidor pela equipe Jarvis. Para usar o certificado da própria empresa, instale aqui: ele passa a valer só para esta empresa.</p>':'<p class="caption" style="margin-top:10px">Nenhum certificado instalado. Sem ele, use <b>XML do lote (enviar pelo site)</b> na aba Guias e envie o arquivo pelo site do Portal GNRE.</p>'}
  ${c&&ok&&!st.trocar?`<div class="row wrap" style="margin-top:12px"><button class="small" data-gc-trocar>${icon('upload')} Trocar certificado</button><button class="small quiet" data-gc-remover ${st.ocupado?'disabled':''}>${icon('close')} Remover</button></div>`:''}
  ${form?formulario(d):ok?'':'<p class="caption" style="margin-top:10px">Só quem administra a empresa (Equipe e acessos › “Pode administrar a equipe e as configurações”) instala, troca ou remove o certificado.</p>'}
