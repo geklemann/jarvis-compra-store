@@ -170,6 +170,16 @@ const contaNota=x=>x.v_difal+x.v_fcp>0&&!['cancelada','sem_difal'].includes(x.si
 // Guia no período "Emitidas de/até": pela emissão das notas dela (nota emitida ontem, guia paga hoje), não pelo dia em que
 // a guia foi criada. Apuração mensal não é de um dia: sai quando há período escolhido.
 function guiaNoPeriodo(g,porChave){if(!st.dia)return true;if(g.tipo!=='nota')return false;return (g.notas||[]).some(c=>{const n=porChave.get(c);return n&&noDia(n)})}
+// Guia do período escolhido (16/12/2026, pedido do dono: "filtre todos os cards pelo período"): com "Emitidas de/até", a
+// regra acima; no "Mês todo", a guia de alguma nota do mês carregado ou a mensal de referência desse mês. Vale para os
+// cards do Andamento e para a lista da aba Guias, para o número do card bater com o que a lista mostra ao clicar.
+const mesDaRef=r=>{const t=String(r||''),a=/(\d{4})-(\d{2})/.exec(t),b=/(\d{2})\/(\d{4})/.exec(t);return a?`${a[1]}-${a[2]}`:b?`${b[2]}-${b[1]}`:''};
+function guiaDoPeriodo(g,porChave){if(st.dia)return guiaNoPeriodo(g,porChave);
+ return (g.notas||[]).some(c=>porChave.has(c))||(g.tipo==='mensal'&&mesDaRef(g.referencia)===month)}
+// Guias do ambiente em uso (em produção, as de teste ficam de fora). O rascunho ainda não foi a ambiente nenhum: vai ao que
+// estiver configurado no envio. Antes ele era filtrado pelo ambiente gravado na criação e, em produção, "Prontas para
+// enviar" ficava em 0 com rascunhos à espera (16/12/2026).
+const doAmbiente=g=>{const amb=st.diag?.ambiente;return !amb||g.status==='rascunho'||g.ambiente===amb};
 const textoPeriodo=()=>fimP()!==st.dia?`de ${dBRc(st.dia)} a ${dBRc(fimP())}`:`em ${dBRc(st.dia)}`;
 // Fechamento do período: o total das notas emitidas = em guia + sem guia + apuração mensal + paga por fora; e o total das
 // guias dessas notas (sem as canceladas e as de teste), para conferir com o "em guia".
@@ -180,28 +190,42 @@ function fechamentoView(G){if(!st.dia)return '';const N=st.notas.filter(x=>noDia
 // já foram geradas", para o usuário não se perder e ter o mínimo de trabalho) ───────────
 // As etapas, da nota ao pagamento, cada uma com a quantidade e o clique que leva à tela que resolve; o anel é o quanto do
 // período já está resolvido (nota com guia emitida ou paga, na apuração mensal ou paga por fora); e o "Próximo passo".
-function andamentoDados(){const N=st.notas.filter(x=>contaNota(x)&&noDia(x)),[ini,fim]=carga(),pagos=new Map((db.payables||[]).map(p=>[p.id,p]));
+function andamentoDados(){const N=st.notas.filter(x=>contaNota(x)&&noDia(x)),pagos=new Map((db.payables||[]).map(p=>[p.id,p])),porChave=new Map((st.notas||[]).map(n=>[n.chave,n]));
  const ok=new Set(st.guias.filter(g=>['emitida','paga'].includes(g.status)).flatMap(g=>g.notas||[]));
  // As notas do período se dividem em duas (15/12/2026, pedido da Compra Store): GNRE avulsa (por nota, paga no dia útil
  // seguinte) e apuração mensal (UF com inscrição: uma guia por UF no mês seguinte). O anel mede só as avulsas.
  const vN=l=>l.reduce((s,x)=>s+Number(x.v_difal)+Number(x.v_fcp),0),M=N.filter(x=>x.situacao==='mensal'),A=N.filter(x=>x.situacao!=='mensal');
  const feitas=A.filter(x=>x.situacao==='ignorada'||(x.situacao==='guia'&&ok.has(x.chave))).length;
- const amb=st.diag?.ambiente,G=st.guias.filter(g=>!amb||g.ambiente===amb),paga=g=>g.status==='paga'||pagos.get(g.payable_id)?.status==='pago',noPer=g=>String(g.created_at).slice(0,10)>=ini&&String(g.created_at).slice(0,10)<=fim;
- const emit=G.filter(g=>g.status==='emitida'&&!paga(g)),np=naoProcessadas(),sit=np.map(g=>situacaoReenvio(g).acao);
+ // Todos os cards contam só as guias do período (as notas emitidas nele); o que está parado em outros dias aparece à parte
+ // ("+N de outros dias") para não sumir de vista.
+ const Gt=st.guias.filter(doAmbiente),noPer=g=>guiaDoPeriodo(g,porChave),G=Gt.filter(noPer),fora=Gt.filter(g=>!noPer(g)),paga=g=>g.status==='paga'||pagos.get(g.payable_id)?.status==='pago';
+ const emit=G.filter(g=>g.status==='emitida'&&!paga(g)),npT=naoProcessadas(),np=npT.filter(noPer),voce=l=>l.filter(g=>!['reenviar','esperar'].includes(situacaoReenvio(g).acao)).length;
+ const foraDe=k=>fora.filter(g=>g.status===k).length;
  return {total:N.length,feitas,avulsas:A.length,avulsasValor:vN(A),mensal:M.length,mensalValor:vN(M),mensalUfs:new Set(M.map(x=>x.uf)).size,pct:A.length?Math.round(feitas/A.length*100):100,
   sem:N.filter(x=>x.situacao==='pendente').length,rasc:G.filter(g=>g.status==='rascunho').length,portal:G.filter(g=>g.status==='enviada').length,
-  np:np.length,npVoce:sit.filter(a=>!['reenviar','esperar'].includes(a)).length,emit:emit.length,banco:emit.filter(vaiAoBanco).length,pagas:G.filter(g=>paga(g)&&noPer(g)).length}}
+  np:np.length,npVoce:voce(np),emit:emit.length,banco:emit.filter(vaiAoBanco).length,pagas:G.filter(paga).length,
+  fora:{rasc:foraDe('rascunho'),portal:foraDe('enviada'),np:npT.length-np.length,npVoce:voce(npT)-voce(np),emit:fora.filter(g=>g.status==='emitida'&&!paga(g)).length},auto:agendaGnre(fcfg())}}
 function proximoPasso(a){if(!pode())return null;
  if(a.npVoce)return {t:`${a.npVoce} guia(s) recusada(s) pelo portal precisam de você.`,b:'Ver os não processados',p:'naoproc',tom:'bad'};
  if(a.rasc)return {t:`${a.rasc} guia(s) pronta(s) para enviar ao Portal GNRE.`,b:'Enviar as guias',p:'rasc',tom:'warn'};
  if(a.sem)return {t:`${a.sem} nota(s) sem guia.`,b:'Preparar as guias',p:'sem',tom:'warn'};
  if(a.banco)return {t:`${a.banco} guia(s) emitida(s) ainda fora do banco.`,b:'Levar para o Itaú',p:'banco',tom:'info'};
  if(a.portal)return {t:`${a.portal} guia(s) no portal: o Jarvis acompanha e avisa quando saírem.`,b:null,tom:'info'};
+ const outros=a.fora.npVoce+a.fora.rasc;if(outros)return {t:`Neste período, tudo em dia. Há ${outros} guia(s) de outros dias esperando por você${a.fora.npVoce?` (${a.fora.npVoce} recusada(s) pelo portal)`:''}.`,b:st.dia?'Ver o mês todo':null,p:'mes',tom:'warn'};
  return {t:'Tudo em dia: nenhuma guia esperando por você.',b:null,tom:'ok'}}
-function andamento(){const a=andamentoDados(),R=26,C=2*Math.PI*R,prox=proximoPasso(a);
+// O modo da GNRE automática no Andamento (16/12/2026, pedido do dono): explica por que "Notas sem guia" e "Prontas para
+// enviar" ficam em 0 quando o Jarvis prepara e envia sozinho.
+function autoLinha(a){const g=a.auto,prox=proximoHorario(g,agoraBR()),pr=prox?`${DIAS_LONGO[new Date(prox.slice(0,10)+'T12:00:00Z').getUTCDay()]}, ${prox.slice(8,10)}/${prox.slice(5,7)} às ${prox.slice(11)}`:'';
+ const txt=!g.ligada?'<strong>GNRE automática desligada:</strong> as guias são preparadas e enviadas por você, nas abas Notas e Guias.'
+  :g.modo==='enviar'?`<strong>GNRE automática: prepara e envia ao portal sozinha</strong> (${esc(resumoAgenda(g))}). Por isso as notas passam direto por “Notas sem guia” e “Prontas para enviar” e aparecem em “No portal” e depois em “Emitidas a pagar”.`
+  :`<strong>GNRE automática: só prepara os rascunhos</strong> (${esc(resumoAgenda(g))}). As guias param em “Prontas para enviar” até você conferir e enviar.`;
+ return `<div class="dfand-auto ${g.ligada?'on':''}"><span class="dfand-ic">${icon(g.ligada?'clock':'alert')}</span><span>${txt}${g.ligada&&pr?` Próxima vez: ${esc(pr)}.`:''}</span><button class="small quiet" data-df-aba="config">Mudar</button></div>`}
+function andamento(){const a=andamentoDados(),R=26,C=2*Math.PI*R,prox=proximoPasso(a),envia=a.auto.ligada&&a.auto.modo==='enviar',f=a.fora;
+ const mais=(sub,n)=>[sub,n?`+${n} de outros dias`:''].filter(Boolean).join(' · ');
  const passo=(k,n,rot,sub,tom,ic)=>`<button class="dfand-passo ${n?tom:'zero'}" data-df-passo="${k}" title="${esc(rot)}: abrir"><span class="dfand-ic">${icon(ic)}</span><span class="dfand-n">${n}</span><span class="dfand-rot">${rot}</span>${sub?`<span class="dfand-sub">${sub}</span>`:''}</button>`;
  return `<section class="card dfand" aria-label="Andamento da GNRE"><div class="dfand-anel" title="GNRE avulsa: ${a.feitas} de ${a.avulsas} nota(s) com guia emitida (ou paga por fora)"><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><circle cx="32" cy="32" r="${R}" fill="none" style="stroke:var(--line)" stroke-width="7"/><circle cx="32" cy="32" r="${R}" fill="none" style="stroke:${a.pct===100?'#22c55e':'var(--btn,#7550d4)'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C*a.pct/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/></svg><b>${a.pct}%</b><span class="caption">${a.feitas} de ${a.avulsas} avulsas</span></div>
- <div class="dfand-trilha">${passo('sem',a.sem,'Notas sem guia','preparar','warn','file')}${passo('rasc',a.rasc,'Prontas para enviar','enviar ao portal','warn','send')}${passo('portal',a.portal,'No portal','aguardando','info','clock')}${passo('naoproc',a.np,'Não processadas',a.np?(a.npVoce?`${a.npVoce} com você`:'o Jarvis reenvia'):'',a.npVoce?'bad':'info','alert')}${passo('emit',a.emit,'Emitidas a pagar',a.banco?`${a.banco} fora do banco`:'',a.banco?'warn':'ok','receipt')}${passo('pagas',a.pagas,'Pagas no período','','ok','check')}</div>
+ <div class="dfand-trilha">${passo('sem',a.sem,'Notas sem guia',a.auto.ligada?'o Jarvis prepara':'preparar','warn','file')}${passo('rasc',a.rasc,'Prontas para enviar',mais(envia?'o Jarvis envia':'enviar ao portal',f.rasc),'warn','send')}${passo('portal',a.portal,'No portal',mais('aguardando',f.portal),'info','clock')}${passo('naoproc',a.np,'Não processadas',mais(a.np?(a.npVoce?`${a.npVoce} com você`:'o Jarvis reenvia'):'',f.np),a.npVoce?'bad':'info','alert')}${passo('emit',a.emit,'Emitidas a pagar',mais(a.banco?`${a.banco} fora do banco`:'',f.emit),a.banco?'warn':'ok','receipt')}${passo('pagas',a.pagas,'Pagas','do período','ok','check')}</div>
+ ${autoLinha(a)}
  ${a.total?`<div class="dfand-div" style="grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;font-size:13px"><span><strong>${a.total}</strong> nota(s) ${st.dia?textoPeriodo():'no mês'} =</span><span title="Uma GNRE por nota, paga no dia útil seguinte à emissão"><strong>${a.avulsas}</strong> com GNRE avulsa (por nota) · ${money(a.avulsasValor)} · ${a.feitas} com guia emitida</span><span title="UFs com inscrição estadual: uma guia por UF com as notas do mês, no mês seguinte">+ <strong>${a.mensal}</strong> na apuração mensal · ${money(a.mensalValor)} · ${a.mensalUfs} UF(s) com inscrição</span>${a.mensal?'<button class="small quiet" data-df-aba="mensal">Ver a apuração mensal</button>':''}</div>`:''}
  ${prox?`<div class="dfand-prox ${prox.tom}"><strong>Próximo passo:</strong> ${prox.t}${prox.b?` <button class="small primary" data-df-passo="${prox.p}">${prox.b}</button>`:''}</div>`:''}</section>`}
 function kpis(){const N=st.notas.filter(x=>contaNota(x)&&noDia(x)),soma=l=>l.reduce((s,x)=>s+Number(x.v_difal)+Number(x.v_fcp),0),pend=N.filter(x=>x.situacao==='pendente'),men=N.filter(x=>x.situacao==='mensal'),avu=N.filter(x=>x.situacao!=='mensal');
@@ -303,7 +327,7 @@ document.addEventListener('scroll',e=>{if(st.gfAberto&&!e.target.closest?.('.gfp
 addEventListener('resize',()=>st.gfAberto&&posicionarGf());
 function guiasView(){const d0=st.diag||{},testes=d0.ambiente==='producao'?st.guias.filter(g=>g.ambiente==='homologacao'&&['emitida','enviada'].includes(g.status)):[];
  // Em produção, as guias de TESTE emitidas na homologação (não se pagam) ficam escondidas, com botão para mostrar.
- const porChave=new Map((st.notas||[]).map(n=>[n.chave,n])),G0=(st.verTestes?st.guias:st.guias.filter(g=>!testes.includes(g))).filter(g=>guiaNoPeriodo(g,porChave)),pagos=new Map((db.payables||[]).map(p=>[p.id,p]));
+ const porChave=new Map((st.notas||[]).map(n=>[n.chave,n])),G0=(st.verTestes?st.guias:st.guias.filter(g=>!testes.includes(g))).filter(g=>guiaDoPeriodo(g,porChave)),pagos=new Map((db.payables||[]).map(p=>[p.id,p]));
  const linhas=G0.map(g=>({g,v:valoresGuia(g,pagos)})),baseB=linhas.filter(x=>passa(x.v)).map(x=>x.g),nLote=baseB.filter(noLoteBanco).length,nFalta=baseB.filter(vaiAoBanco).length,G=baseB.filter(passaBanco),filtrando=Object.values(st.gf).some(Boolean)||!!st.gbanco;
  // Guia escondida pelo filtro sai da seleção: o envio leva só o que está à vista.
  st.gVis=G.map(g=>g.id);for(const id of [...st.gsel])if(!st.gVis.includes(id))st.gsel.delete(id);
@@ -336,7 +360,7 @@ function configView(){const c=fcfg(),e=c.emitente||{},d=st.diag||{},D=duf();
 function view(){if(st.dia&&(fimP()<`${month}-01`||st.dia>`${month}-31`)){st.dia='';st.ate=''} // trocou o mês no topo: período de outro mês sai
  if(st.notas&&st.mesCarregado!==cargaChave()){st.notas=null;st.guias=null;st.sel.clear()}
  if(!st.notas){carregar();return '<div class="empty">Carregando…</div>'}
- const A=[['notas','Notas'],['guias',`Guias (${st.guias.filter(g=>['rascunho','enviada','emitida','rejeitada'].includes(g.status)).length})`],['naoproc',`Não processados (${naoProcessadas().length})`],['mensal','Apuração mensal'],['lotes','Lotes importados'],['config','Configuração']];
+ const A=[['notas','Notas'],['guias',`Guias (${(()=>{const pc=new Map((st.notas||[]).map(n=>[n.chave,n]));return st.guias.filter(g=>['rascunho','enviada','emitida','rejeitada'].includes(g.status)&&guiaDoPeriodo(g,pc)).length})()})`],['naoproc',`Não processados (${naoProcessadas().length})`],['mensal','Apuração mensal'],['lotes','Lotes importados'],['config','Configuração']];
  return `<div class="crmbar"><div class="segtabs">${A.map(([k,t])=>`<button class="${st.aba===k?'active':''}" data-df-aba="${k}">${t}</button>`).join('')}</div><div style="flex:1"></div>${st.aba==='notas'||st.aba==='guias'?diaBar():''}</div>${st.aba==='lotes'||st.aba==='config'?'':andamento()+kpis()}${({notas:notasView,guias:guiasView,naoproc:naoProcView,mensal:mensalView,config:configView,lotes:()=>window.GnreLotes?.view()||'<div class="empty">Atualize a página para abrir os lotes importados.</div>'}[st.aba]||notasView)()}`}
 
 function diaBar(){const h=hoje(),dd=n=>new Date(Date.now()-n*864e5).toLocaleDateString('sv-SE'),ont=dd(1),sete=dd(6),um=!st.ate||st.ate===st.dia,eh=(a,b)=>st.dia===a&&fimP()===b;
@@ -376,6 +400,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-df-f
  if(d.dfUflimpar!==undefined){st.ufs.clear();st.ufAberto=false;st.sel.clear();render();return}
  if(d.dfUf){st.ufs=new Set([d.dfUf]);st.sit='todas';render();return}
  if(d.dfSispag!=null)return navigate('sispag');
+ if(d.dfPasso==='mes'){escolherDia('');return}
  if(d.dfPasso){const k=d.dfPasso,sit={rasc:'Rascunho',portal:'Enviada · aguardando portal',emit:'Emitida',banco:'Emitida',pagas:'Paga'}[k];st.gfAberto=null;
   if(k==='sem'){st.aba='notas';st.sit='pendente'}else if(k==='naoproc')st.aba='naoproc';
   else{st.aba='guias';st.gf=sit?{sit:new Set([sit])}:{};if(k==='banco')st.gsel=new Set(st.guias.filter(vaiAoBanco).map(g=>g.id));else if(k==='rasc')st.gsel=new Set(st.guias.filter(g=>g.status==='rascunho').map(g=>g.id))}
