@@ -22,12 +22,19 @@ const badge=s=>`<span class="badge ${M.TOM[s]||''}">${esc(M.ROT[s]||s)}</span>`;
 async function todas(t,cols,ordem){const c=window.Cloud.client,out=[];for(let i=0;;i+=1000){let q=c.from(t).select(cols).eq('workspace_id',window.Cloud.ws);if(ordem)q=q.order(ordem,{ascending:false});const {data,error}=await q.range(i,i+999);if(error)throw error;out.push(...(data||[]));if(!data||data.length<1000)return out}}
 async function carregar(){if(st.carregando||!window.Cloud?.client)return;st.carregando=true;st.erro='';
  try{const [lotes,guias,remessas,rl,contas,rg]=await Promise.all([todas('gnre_lotes','*','importado_em'),
-   todas('gnre_lote_guias','id,lote_id,seq,uf,receita,cnpj_emitente,razao_emitente,uf_emitente,doc_origem,numero_controle,chave_nfe,periodo,vencimento,limite,dest_doc,dest_municipio,valor_principal,valor_juros,valor_multa,valor_atualizacao,valor_total,valor_icms,valor_fecp,linha_digitavel,codigo_barras,payable_id'),
+   todas('gnre_lote_guias','id,lote_id,seq,uf,receita,cnpj_emitente,razao_emitente,uf_emitente,doc_origem,numero_controle,chave_nfe,periodo,vencimento,limite,dest_doc,dest_municipio,valor_principal,valor_juros,valor_multa,valor_atualizacao,valor_total,valor_icms,valor_fecp,linha_digitavel,codigo_barras,payable_id,guia_jarvis'),
    todas('gnre_remessas','id,criado_em,criado_por,cnpj_emitente,razao_emitente,conta_bancaria_id,data_arquivo,status,nome_arquivo,conteudo_hash,qtd_lotes,qtd_guias,valor_total,pago_em,pago_por,estornado_em,estornado_por,observacao','criado_em'),
    todas('gnre_remessa_lotes','remessa_id,lote_id'),todas('gnre_contas_itau','*'),todas('gnre_remessa_guias','remessa_id,guia_id')]);
-  st.dados={lotes,guias,remessas,rl,contas,rg}}
- catch(e){st.erro=e.message||String(e);st.dados={lotes:[],guias:[],remessas:[],rl:[],contas:[],rg:[]}}
+  st.dados={lotes,guias,remessas,rl,contas,rg,canc:await canceladas()}}
+ catch(e){st.erro=e.message||String(e);st.dados={lotes:[],guias:[],remessas:[],rl:[],contas:[],rg:[],canc:{chaves:new Set(),guias:new Set()}}}
  finally{st.carregando=false;render()}}
+// Notas canceladas no Bling (16/12/2026, pedido do dono: uma guia de nota cancelada foi para o lote do banco): a guia do
+// lote é de nota cancelada pela chave da NF-e (a do TXT) ou pela guia do Jarvis (guia_jarvis = difal_notas.guia_id).
+// Pendente, mostra "Nota cancelada · não pague" e não vai à remessa (o banco também recusa: 20261231438000).
+async function canceladas(){const out={chaves:new Set(),guias:new Set()};try{const desde=new Date(Date.now()-180*864e5).toISOString().slice(0,10);
+ const {data,error}=await window.Cloud.client.from('difal_notas').select('chave,guia_id').eq('workspace_id',window.Cloud.ws).eq('situacao','cancelada').gte('emissao',desde).limit(5000);
+ if(!error)for(const x of data||[]){out.chaves.add(x.chave);if(x.guia_id)out.guias.add(x.guia_id)}}catch{}
+ return out}
 const recarregar=()=>{st.dados=null;carregar()};
 const n2=v=>Number(v)||0;
 // Monta lotes e guias no formato do motor; a guia está paga quando o título dela está pago.
@@ -38,7 +45,8 @@ function modelo(){const D=st.dados,tit=new Map((db.payables||[]).map(p=>[p.id,p]
  for(const g of D.guias){const l=porId.get(g.lote_id);if(!l)continue;const p=g.payable_id&&tit.get(g.payable_id);
   l.guias.push({id:g.id,seq:g.seq,uf:g.uf,receita:g.receita,cnpj:g.cnpj_emitente,razao:g.razao_emitente,ufEmit:g.uf_emitente,docOrigem:g.doc_origem,controle:g.numero_controle,chave:g.chave_nfe,periodo:g.periodo,venc:g.vencimento,limite:g.limite,destDoc:g.dest_doc,destMun:g.dest_municipio,
    principal:n2(g.valor_principal),juros:n2(g.valor_juros),multa:n2(g.valor_multa),atualizacao:n2(g.valor_atualizacao),total:n2(g.valor_total),icms:g.valor_icms==null?null:n2(g.valor_icms),fecp:g.valor_fecp==null?null:n2(g.valor_fecp),
-   linha:g.linha_digitavel,barras:g.codigo_barras,payableId:g.payable_id,pago:p?.status==='pago',pagoEm:p?.status==='pago'?p.pagoEm:null,titulo:p||null})}
+   linha:g.linha_digitavel,barras:g.codigo_barras,payableId:g.payable_id,pago:p?.status==='pago',pagoEm:p?.status==='pago'?p.pagoEm:null,titulo:p||null,
+   notaCancelada:!!(D.canc&&((g.chave_nfe&&D.canc.chaves.has(g.chave_nfe))||(g.guia_jarvis&&D.canc.guias.has(g.guia_jarvis))))})}
  for(const l of lotes){l.guias.sort((a,b)=>a.seq-b.seq);l.status=M.situacaoLote(l.cancelado,l.guias);l.remessaAtiva=l.remessa?.id||null}
  return {lotes,porId,linhas:lotes.flatMap(l=>l.guias.map(g=>({g,l})))}}
 
@@ -112,7 +120,7 @@ function gradeGuias(G,{acoes,h,previa}={}){const tot=G.reduce((a,g)=>a+Math.roun
  ${G.map(g=>`<tr><td class="gl-fixa">${g.seq}</td><td class="gl-fixa2"><strong>${esc(g.uf)}</strong></td><td><span class="mono">${cnpjFmt(g.cnpj)}</span><br><span class="caption">${esc(g.razao||'')}</span></td>
  <td>${dBR(g.venc)}${g.periodo?` <span class="caption">· ref. ${esc(g.periodo)}</span>`:''}${!previa&&M.vencida(g,false,h)?' <span class="badge bad">vencida</span>':''}</td><td class="mono">${esc(g.controle||'—')}</td><td>${esc(g.destMun||'—')}${g.destDoc?`<br><span class="caption mono">${esc(g.destDoc)}</span>`:''}</td><td>${esc(g.docOrigem||'—')}</td>
  <td class="num">${money(g.principal)}</td><td class="num">${money(g.juros)}</td><td class="num">${money(g.multa)}</td><td class="num">${money(g.atualizacao)}</td><td class="num"><strong>${money(g.total)}</strong></td>
- ${previa?`<td class="mono">${esc(g.receita)}</td><td>${dBR(g.limite)}</td><td class="num">${g.icms==null?'—':money(g.icms)}</td><td class="num">${g.fecp==null?'—':money(g.fecp)}</td>`:`<td>${g.pago?`<span class="badge ok">Pago</span><br><span class="caption">${dBR(g.pagoEm)}</span>`:'<span class="badge info">Pendente</span>'}</td>`}
+ ${previa?`<td class="mono">${esc(g.receita)}</td><td>${dBR(g.limite)}</td><td class="num">${g.icms==null?'—':money(g.icms)}</td><td class="num">${g.fecp==null?'—':money(g.fecp)}</td>`:`<td>${g.pago?`<span class="badge ok">Pago</span><br><span class="caption">${dBR(g.pagoEm)}</span>`:'<span class="badge info">Pendente</span>'}${!g.pago&&g.notaCancelada?'<br><span class="badge bad" title="A nota foi cancelada no Bling. Não pague: cancele o lote e estorne a guia (aba Guias) ou tire-a do TXT. A remessa recusa este lote.">Nota cancelada · não pague</span>':''}</td>`}
  <td><code class="cialinha" title="${esc(g.barras||'')}">${esc(g.linha||g.barras||'—')}</code></td><td class="mono caption">${esc(g.chave||'—')}</td>
  ${acoes?`<td>${g.pago?`<button class="small quiet" data-gl-guia="${g.id}" data-pagar="0">Reabrir</button>`:`<button class="small" data-gl-guia="${g.id}" data-pagar="1">Pagar</button>`}</td>`:''}</tr>`).join('')}</tbody>
  <tfoot><tr><td colspan="${previa?11:11}">${G.length} guia(s)</td><td class="num"><strong>${money(tot)}</strong></td><td colspan="${(previa?4:1)+2+(acoes?1:0)}"></td></tr></tfoot></table></div>`}
@@ -173,6 +181,8 @@ async function confirmarImportacao(){const p=st.prev;if(!p||st.ocupado)return;st
 // ─── Remessa ───
 const contaDe=cnpj=>(st.dados?.contas||[]).find(c=>c.cnpj_emitente===cnpj);
 async function gerarRemessa(ids){const m=modelo(),lotes=ids.map(id=>m.porId.get(id)).filter(Boolean).filter(l=>!l.cancelado);
+ const canc=lotes.flatMap(l=>l.guias.filter(g=>!g.pago&&g.notaCancelada&&(!g.titulo||['aberto','parcial'].includes(g.titulo.status))).map(g=>`${g.uf} ${g.controle||'nº '+g.seq} (lote ${l.numeroLote})`));
+ if(canc.length)return toast(`Guia de nota cancelada no Bling não vai ao banco: ${canc.slice(0,3).join(', ')}${canc.length>3?'…':''}. Não pague: cancele o lote, estorne a guia (aba Guias) ou tire-a do TXT, e leve as outras de novo.`);
  const erros=M.conferirRemessa(lotes);if(erros.length)return toast(erros[0]);
  const c=contaDe(lotes[0].cnpj);if(!c)return toast(`Não há configuração de pagamento Itaú para o CNPJ ${cnpjFmt(lotes[0].cnpj)}. Cadastre agência/conta em Conta Itaú por emissor.`);
  const data=st.dataArq||hoje();if(data<hoje())return toast('A data no arquivo precisa ser hoje ou depois.');
