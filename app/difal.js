@@ -170,12 +170,9 @@ const contaNota=x=>x.v_difal+x.v_fcp>0&&!['cancelada','sem_difal'].includes(x.si
 // Guia no período "Emitidas de/até": pela emissão das notas dela (nota emitida ontem, guia paga hoje), não pelo dia em que
 // a guia foi criada. Apuração mensal não é de um dia: sai quando há período escolhido.
 function guiaNoPeriodo(g,porChave){if(!st.dia)return true;if(g.tipo!=='nota')return false;return (g.notas||[]).some(c=>{const n=porChave.get(c);return n&&noDia(n)})}
-// Guia do período escolhido (16/12/2026, pedido do dono: "filtre todos os cards pelo período"): com "Emitidas de/até", a
-// regra acima; no "Mês todo", a guia de alguma nota do mês carregado ou a mensal de referência desse mês. Vale para os
-// cards do Andamento e para a lista da aba Guias, para o número do card bater com o que a lista mostra ao clicar.
-const mesDaRef=r=>{const t=String(r||''),a=/(\d{4})-(\d{2})/.exec(t),b=/(\d{2})\/(\d{4})/.exec(t);return a?`${a[1]}-${a[2]}`:b?`${b[2]}-${b[1]}`:''};
-function guiaDoPeriodo(g,porChave){if(st.dia)return guiaNoPeriodo(g,porChave);
- return (g.notas||[]).some(c=>porChave.has(c))||(g.tipo==='mensal'&&mesDaRef(g.referencia)===month)}
+// Os cards do Andamento usam o mesmo período da aba Guias (16/12/2026, pedido do dono: "filtre todos os cards pelo
+// período"): com "Emitidas de/até", só as guias das notas emitidas nele; no "Mês todo", todas, como a aba Guias.
+const guiaDoPeriodo=guiaNoPeriodo;
 // Guias do ambiente em uso (em produção, as de teste ficam de fora). O rascunho ainda não foi a ambiente nenhum: vai ao que
 // estiver configurado no envio. Antes ele era filtrado pelo ambiente gravado na criação e, em produção, "Prontas para
 // enviar" ficava em 0 com rascunhos à espera (16/12/2026).
@@ -203,7 +200,7 @@ function andamentoDados(){const N=st.notas.filter(x=>contaNota(x)&&noDia(x)),pag
  const foraDe=k=>fora.filter(g=>g.status===k).length;
  return {total:N.length,feitas,avulsas:A.length,avulsasValor:vN(A),mensal:M.length,mensalValor:vN(M),mensalUfs:new Set(M.map(x=>x.uf)).size,pct:A.length?Math.round(feitas/A.length*100):100,
   sem:N.filter(x=>x.situacao==='pendente').length,rasc:G.filter(g=>g.status==='rascunho').length,portal:G.filter(g=>g.status==='enviada').length,
-  np:np.length,npVoce:voce(np),emit:emit.length,banco:emit.filter(vaiAoBanco).length,pagas:G.filter(paga).length,
+  np:np.length,npVoce:voce(np),emit:emit.length,banco:emit.filter(vaiAoBanco).length,pagas:(st.dia?G:Gt.filter(g=>{const d=String(g.created_at).slice(0,10),[ini,fim]=carga();return d>=ini&&d<=fim})).filter(paga).length,
   fora:{rasc:foraDe('rascunho'),portal:foraDe('enviada'),np:npT.length-np.length,npVoce:voce(npT)-voce(np),emit:fora.filter(g=>g.status==='emitida'&&!paga(g)).length},auto:agendaGnre(fcfg())}}
 function proximoPasso(a){if(!pode())return null;
  if(a.npVoce)return {t:`${a.npVoce} guia(s) recusada(s) pelo portal precisam de você.`,b:'Ver os não processados',p:'naoproc',tom:'bad'};
