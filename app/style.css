@@ -72,6 +72,7 @@ aside{overflow-y:auto}aside>*{flex-shrink:0}.brand small{font-size:9px;letter-sp
 .ctmes{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font-size:12px;text-align:left}
 .ctmes .badge{font-size:10px;white-space:nowrap}
 .ctmes.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.ctmes.futuro{opacity:.45;cursor:default}
 /* DRE e Contabilidade › Resultado: indicadores compactos (valor, variação e a linha dos meses) */
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 22px}
 .ktile{display:flex;flex-direction:column;gap:2px;min-width:0;padding:12px 12px 6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}

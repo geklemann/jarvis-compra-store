@@ -227,8 +227,8 @@ function saldos(ate,desde){const {L,plano}=diario(),s=new Map();const add=(c,cam
 const mesBR=m=>new Date(m+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
 const natDev=c=>['1','5','6','9'].includes(c[0]);
 const fim=m=>{const [y,mm]=m.split('-').map(Number);return new Date(y,mm,0).toLocaleDateString('sv-SE')};
-const ui={aba:'balancete',abaPlano:'plano',acumulado:false,conta:null,busca:''};
-window.Reiniciar?.registrar(ui,['aba','abaPlano','acumulado','conta','busca']); // estado de tela: volta ao original ao clicar no menu
+const ui={aba:'balancete',abaPl:'contas',acumulado:false,conta:null,busca:''};
+window.Reiniciar?.registrar(ui,['aba','abaPl','acumulado','conta','busca']); // estado de tela: volta ao original ao clicar no menu
 const periodo=()=>{const ini=ui.acumulado?month.slice(0,4)+'-01-01':month+'-01';return {ini,fim:fim(month)}};
 const valorNat=(c,x)=>natDev(c)?x:-x;
 const mf=v=>{v=Math.abs(v)<0.005?0:v;return `<span class="${v<0?'red':''}">${money(v)}</span>`};
@@ -289,12 +289,22 @@ function conferencia(){const meses=[...new Set([...db.orders.map(o=>o.date.slice
   <tr class="n3"><td>Escritório</td>${cols.map(c=>`<td class="num">${c.e?money(c.e[k]):'<span class="caption">sem balancete</span>'}</td>`).join('')}</tr>
   <tr class="n3"><td>Diferença</td>${cols.map(c=>{if(!c.e)return '<td></td>';const d=c.a[k]-c.e[k],rel=Math.abs(c.e[k])>1?Math.abs(d/c.e[k]):0;return `<td class="num"><span class="${rel>0.1?'red':rel>0.03?'gold':'green'}">${money(d)}</span>${Math.abs(c.e[k])>1?`<br><span class="caption">${(d/c.e[k]*100).toFixed(1).replace('.',',')}%</span>`:''}</td>`}).join('')}</tr>`).join('')}</tbody></table></div></div>`}
 // As duas telas (Contabilidade automática e Plano de contas) têm as mesmas abas; cada uma lembra a sua.
-const abaKey=()=>page==='planocontas'?'abaPlano':'aba';
-function view(){const abas=[['balancete','Balancete'],['dre','DRE'],['balanco','Balanço'],['conferencia','Conferência com o escritório'],['diario','Diário'],['plano','Plano de contas']];
- const {L}=diario(),aba=ui[abaKey()];
+// Contabilidade automática: os relatórios. O plano de contas tem tela própria (só o plano, sem abas).
+const ABAS=[['balancete','Balancete'],['dre','DRE'],['balanco','Balanço'],['conferencia','Conferência com o escritório'],['diario','Diário']];
+function view(){const abas=ABAS;
+ const {L}=diario(),aba=abas.some(([k])=>k===ui.aba)?ui.aba:'balancete';
  return `<div class="notice"><strong>Contabilidade automática.</strong> ${L.length.toLocaleString('pt-BR')} lançamentos em partidas dobradas gerados a partir de vendas, tarifas, CMV, notas, títulos e extrato — sem digitação. É a visão gerencial do Jarvis; a escrituração oficial continua com o escritório (exporte o diário para ele).</div>
- <div class="crmbar"><div class="segtabs">${abas.map(([k,t])=>`<button class="${aba===k?'active':''}" data-ct-aba="${k}">${t}</button>`).join('')}</div><label class="check-l" style="margin:0"><input type="checkbox" class="check" id="ctAcum" ${ui.acumulado?'checked':''}> Acumulado no ano</label></div>
- ${aba==='balancete'?balancete():aba==='dre'?dre():aba==='balanco'?balanco():aba==='conferencia'?conferencia():aba==='diario'?diarioView():planoView()}`}
+ <div class="crmbar"><div class="segtabs">${abas.map(([k,t])=>`<button class="${aba===k?'active':''}" data-ct-aba="${k}">${t}</button>`).join('')}</div><label class="check-l" style="margin:0"><input type="checkbox" class="check" id="ctAcum" ${ui.acumulado?'checked':''}> Acumulado no ano</label><button class="small quiet" data-nav="planocontas" style="margin-left:auto">${icon('ledger')} Plano de contas</button></div>
+ ${aba==='balancete'?balancete():aba==='dre'?dre():aba==='balanco'?balanco():aba==='conferencia'?conferencia():diarioView()}`}
+// Plano de contas: a estrutura que a contabilidade e o orçamento usam. Contas contábeis (as da contabilidade automática)
+// e os centros de custo e de lucro (os mesmos cadastros de Cadastros › Financeiro, mostrados aqui dentro).
+const ABAS_PL=[['contas','Contas contábeis'],['centros','Centros de custo'],['centroslucro','Centros de lucro']];
+function planoTela(){const aba=ABAS_PL.some(([k])=>k===ui.abaPl)?ui.abaPl:'contas',cad=aba!=='contas'&&window.Cadastros;
+ return `<div class="crmbar"><div class="segtabs">${ABAS_PL.map(([k,t])=>`<button class="${aba===k?'active':''}" data-pl-aba="${k}">${t}</button>`).join('')}</div><button class="small quiet" data-nav="contabauto" style="margin-left:auto">${icon('chart')} Relatórios da contabilidade automática</button></div>
+ ${aba==='contas'?`<div class="notice"><strong>Contas contábeis.</strong> As contas que a contabilidade automática usa. Renomeie, crie subcontas e escolha em qual conta cada categoria do financeiro cai.</div>${planoView()}`
+  :`<div class="notice"><strong>${aba==='centros'?'Centros de custo':'Centros de lucro'}.</strong> ${aba==='centros'?'Onde cada despesa é alocada (área, canal, projeto); são os mesmos escolhidos nos títulos a pagar.':'Onde cada receita é apurada (canal, loja, linha de produto).'} Servem de base para o orçamento por centro.</div>${cad?cad.view(aba):''}`}`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-pl-aba]');if(!b)return;ui.abaPl=b.dataset.plAba;render()});
+function bindPlano(){bind();if(ui.abaPl!=='contas')window.Cadastros?.bind?.(ui.abaPl)}
 // Plano de contas personalizável: contas do sistema (usadas pela contabilidade automática) podem ser renomeadas e,
 // se nunca tiveram lançamento, removidas; contas novas (subcontas) podem ser criadas, editadas e removidas enquanto
 // estiverem sem lançamentos. As categorias do financeiro escolhem em qual conta caem. Tudo fica em gerencial.plano.
@@ -343,9 +353,9 @@ function csv(tipo){const {ini,fim:f}=periodo();let cab,linhas;
  if(tipo==='diario'){const {L,plano}=diario();cab=['data','lote','historico','conta','nome_conta','debito','credito'];linhas=[];let n=0;for(const e of L){if(e.d<ini||e.d>f)continue;n++;for(const [c,v] of e.l)linhas.push([e.d,n,e.hist,c,plano.get(c)?.n||'',v>0?v.toFixed(2).replace('.',','):'',v<0?(-v).toFixed(2).replace('.',','):''])}}
  else{const {s,plano}=saldos(f,ini);cab=['conta','nome','saldo_anterior','debitos','creditos','saldo_atual'];linhas=[...s.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(c=>{const x=s.get(c);return [c,plano.get(c)?.n||c,valorNat(c,x.ant).toFixed(2).replace('.',','),x.deb.toFixed(2).replace('.',','),x.cred.toFixed(2).replace('.',','),valorNat(c,x.ant+x.deb-x.cred).toFixed(2).replace('.',',')]})}
  const txt=[cab,...linhas].map(l=>l.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+txt],{type:'text/csv'}));a.download=`${tipo}-${ini}-a-${f}.csv`;a.click()}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-ct-aba],[data-ct-conta],[data-ct-csv]');if(!b)return;const d=b.dataset;if(d.ctAba){ui[abaKey()]=d.ctAba;render()}if(d.ctConta)razao(d.ctConta);if(d.ctCsv)csv(d.ctCsv)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ct-aba],[data-ct-conta],[data-ct-csv]');if(!b)return;const d=b.dataset;if(d.ctAba){ui.aba=d.ctAba;render()}if(d.ctConta)razao(d.ctConta);if(d.ctCsv)csv(d.ctCsv)});
 function bind(){const pv=$('#ctProv');if(pv)pv.onchange=()=>{P().set('contabil.provisao',pv.checked);cache=null;render()};const a=$('#ctAcum');if(a)a.onchange=()=>{ui.acumulado=a.checked;render()};const i=$('#ctBusca');if(i)i.oninput=e=>{ui.busca=e.target.value;const pos=e.target.selectionStart;render();const n=$('#ctBusca');n.focus();n.setSelectionRange(pos,pos)}}
-addPage('planocontas','ledger','Plano de contas',view,'Contas contábeis personalizáveis: crie, renomeie e exclua contas e escolha onde cada categoria do financeiro é contabilizada.','',bind);
+addPage('planocontas','ledger','Plano de contas',planoTela,'Contas contábeis, centros de custo e centros de lucro: a estrutura que a contabilidade e o orçamento usam.','',bindPlano);
 addPage('contabauto','ledger','Contabilidade automática',view,'Diário, razão, balancete, DRE e balanço em partidas dobradas, gerados sozinhos a partir da operação.','',bind);
 window.Contab={simples,aliqSimples,contaCategoria:c=>contaCat(c),tributos:m=>{diario();return tribInfo.get(m)||null},creditoCompras:()=>{diario();return credInfo},ufGuia,diario,saldos,plano:()=>[...contas().values()],mapaCategorias:()=>({...CAT})};
 })();

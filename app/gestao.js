@@ -106,15 +106,38 @@ const ABAS_CONT=[['resultado','Resultado'],['competencia','Competência'],['raza
 function abaCont(){if(ui.cont==='plano')ui.classif=true;const a=ABA_ANTIGA[ui.cont]||ui.cont;return ui.cont=ABAS_CONT.some(([k])=>k===a)?a:'resultado'}
 function contabilView(){ensure();const a=abaCont(),s=situacaoMes(month),[tom,txt]=rotSit(s);
  const rot=k=>k==='competencia'&&s.arquivos&&s.pend?`Competência <span class="badge ${tom}">${txt}</span>`:ABAS_CONT.find(([x])=>x===k)[1];
- return `${tabs('cont',a,ABAS_CONT.map(([k])=>[k,rot(k)]))}${a==='competencia'?competenciaView(s):a==='razao'?(window.Razao?Razao.view(month):''):resultadoView()}`}
+ return `${tabs('cont',a,ABAS_CONT.map(([k])=>[k,rot(k)]))}${faixaAno(s)}${a==='competencia'?competenciaView(s):a==='razao'?(window.Razao?Razao.view(month):''):resultadoView()}`}
 const fmtN=x=>x<0?'('+money(-x).replace('R$','').trim()+')':money(x).replace('R$','').trim();
-// Série da aba Resultado: os meses com balancete até a competência do topo e, depois do último balancete, os meses que o
-// escritório ainda não fechou (com venda) e o próprio mês escolhido, pela DRE estimada pela operação, marcados como
-// estimados. Antes só entravam os meses com balancete: escolher um mês recente repetia o último balancete e os números
-// não mudavam (caso do dono, 18/11/2026).
-function serieVisoes(n=12){const cont=mesesContabeis().filter(m=>m<=month),ult=cont.at(-1)||'',recentes=new Set();
- for(const o of db.orders){const m=String(o.date||'').slice(0,7);if(m>ult&&m<=month)recentes.add(m)}
- return [...new Set([...cont,month,...recentes])].sort().slice(-n).map(m=>{const c=dreMes(m);return [m,c.fonte?c:dreOperacao(m)]})}
+
+// Ano no topo e os meses numa faixa (pedido do dono, 17/12/2026): o topo da tela escolhe só o ano (o do sistema ao
+// abrir), e a faixa logo abaixo das abas mostra janeiro a dezembro desse ano, com a situação de cada mês; clicar num mês
+// escolhe o mês das três abas. Antes o topo escolhia o mês, e a aba Resultado ia só até ele (setembro escondia outubro,
+// novembro e dezembro). Por dentro, o mês escolhido continua sendo o "month" de sempre (as outras telas usam o mesmo).
+const mesHoje=()=>new Date().toLocaleDateString('sv-SE').slice(0,7);
+const anoSel=()=>String(month).slice(0,4);
+const mesesAno=(a=anoSel())=>Array.from({length:12},(_,i)=>`${a}-${String(i+1).padStart(2,'0')}`);
+function anosComDados(){const s=new Set([mesHoje().slice(0,4),anoSel()]);
+ for(const l of db.accLines)s.add(String(l.month||'').slice(0,4));for(const d of db.accDocs)s.add(String(d.month||'').slice(0,4));for(const o of db.orders)s.add(String(o.date||'').slice(0,4));
+ return [...s].filter(a=>/^\d{4}$/.test(a)&&a>='2000').sort().reverse()}
+function seletorAno(){return `<label class="monthsel">${icon('calendar').replace('class="icon"','class="icon" style="width:16px;height:16px"')}<select id="gAno" aria-label="Ano">${anosComDados().map(a=>`<option value="${a}" ${a===anoSel()?'selected':''}>${a}</option>`).join('')}</select></label>`}
+// Trocar o ano: o ano de agora abre no mês de agora; um ano passado, no último mês com contabilidade (ou com venda), ou dezembro.
+function mesAoTrocarAno(a){const hj=mesHoje();if(a===hj.slice(0,4))return hj;
+ const cont=mesesContabeis().filter(m=>m.startsWith(a)),vend=db.orders.map(o=>String(o.date||'').slice(0,7)).filter(m=>m.startsWith(a)).sort();
+ return cont.at(-1)||vend.at(-1)||`${a}-12`}
+function faixaAno(s){const hj=mesHoje(),a=anoSel();
+ return `<div class="ctfaixa" role="group" aria-label="Meses de ${a}">${mesesAno(a).map(m=>{if(m>hj&&m!==month)return `<button class="ctmes futuro" disabled aria-label="${esc(monthLabel(m))}: ainda não chegou"><strong>${monthLabel(m)}</strong><span class="badge">—</span></button>`;
+  const [t,l]=fechadaC(m)?['ok','Fechada']:rotSit(m===month?s:situacaoMes(m));
+  return `<button class="ctmes ${m===month?'active':''}" data-g-mes="${m}" aria-label="${esc(monthLabel(m)+': '+l)}" ${m===month?'aria-current="true"':''}><strong>${monthLabel(m)}</strong><span class="badge ${t}">${l}</span></button>`}).join('')}</div>`}
+// Série da aba Resultado: os meses do ano escolhido (janeiro a dezembro) com balancete ou com venda, e o mês escolhido.
+// Mês sem balancete sai da DRE estimada pela operação, marcado como estimado (caso do dono, 18/11/2026: antes um mês
+// recente repetia o último balancete). Desde 17/12/2026 a série é o ano todo, e não mais os 12 meses até o escolhido.
+function serieVisoes(){const a=anoSel(),cont=new Set(mesesContabeis().filter(m=>m.startsWith(a))),vend=new Set();
+ for(const o of db.orders){const m=String(o.date||'').slice(0,7);if(m.startsWith(a))vend.add(m)}
+ return mesesAno(a).filter(m=>m===month||cont.has(m)||vend.has(m)).map(m=>{const c=dreMes(m);return [m,c.fonte?c:dreOperacao(m)]})}
+// O mês antes do escolhido para a variação dos indicadores: o anterior na série ou, em janeiro, dezembro do ano anterior.
+const mesAntes=m=>{const [y,mm]=m.split('-').map(Number);return new Date(y,mm-2,15).toLocaleDateString('sv-SE').slice(0,7)};
+function anteriorDe(s,i){if(i>0)return s[i-1];const pm=mesAntes(month),c=dreMes(pm);
+ return c.fonte?[pm,c]:db.orders.some(o=>String(o.date||'').startsWith(pm))?[pm,dreOperacao(pm)]:null}
 
 // Valor em R$ curto para os indicadores (o valor exato fica no title).
 const compacto=x=>{const a=Math.abs(x),s=x<0?'-':'',f=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:1});return a>=1e6?`${s}R$ ${f(a/1e6)} mi`:a>=1e4?`${s}R$ ${f(a/1e3)} mil`:money(x)};
@@ -123,13 +146,13 @@ function estrutura(x){const v=x.v,rb=v.receita||1,alug=Math.max(0,-(x.det?.comer
  const fixos=-(v.trabalhistas+v.administrativas+(v.depreciacao||0))+alug,mc=(v['=mb']+v.comerciais+alug)/rb;return {fixos,pe:mc>0?fixos/mc:null}}
 // Minilinha dos meses da série num indicador: a linha discreta, o mês escolhido destacado e o valor de cada mês ao passar o mouse.
 function spark(s,f,fmt,nome){const p=s.map(([m,x],i)=>({i,m,y:f(x),est:x.fonte==='operação'})).filter(q=>Number.isFinite(q.y));if(p.length<2)return '';
- const W=120,H=32,ys=p.map(q=>q.y),mx=Math.max(...ys),mn=Math.min(...ys),X=i=>3+i*(W-6)/Math.max(1,s.length-1),Y=y=>mx===mn?H/2:H-4-(y-mn)/(mx-mn)*(H-8),u=p.at(-1);
+ const W=120,H=32,ys=p.map(q=>q.y),mx=Math.max(...ys),mn=Math.min(...ys),X=i=>3+i*(W-6)/Math.max(1,s.length-1),Y=y=>mx===mn?H/2:H-4-(y-mn)/(mx-mn)*(H-8),fim=p.at(-1),u=p.find(q=>q.m===month)||fim;
  const pts=p.map(q=>`${X(q.i).toFixed(1)},${Y(q.y).toFixed(1)}`).join(' ');
- return `<svg class="kspark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(nome)} nos últimos ${p.length} meses"><path d="M${X(p[0].i).toFixed(1)},${H} L${pts.replace(/ /g,' L')} L${X(u.i).toFixed(1)},${H} Z" fill="var(--accent)" opacity=".08"/><polyline points="${pts}" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(u.i).toFixed(1)}" cy="${Y(u.y).toFixed(1)}" r="3" fill="var(--accent)" stroke="var(--panel)" stroke-width="1.5"/>${p.map(q=>`<circle cx="${X(q.i).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="7" fill="transparent"><title>${monthLabel(q.m)}${q.est?' (estimada)':''}: ${fmt(q.y)}</title></circle>`).join('')}</svg>`}
+ return `<svg class="kspark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(nome)} mês a mês em ${anoSel()}"><path d="M${X(p[0].i).toFixed(1)},${H} L${pts.replace(/ /g,' L')} L${X(fim.i).toFixed(1)},${H} Z" fill="var(--accent)" opacity=".08"/><polyline points="${pts}" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(u.i).toFixed(1)}" cy="${Y(u.y).toFixed(1)}" r="3" fill="var(--accent)" stroke="var(--panel)" stroke-width="1.5"/>${p.map(q=>`<circle cx="${X(q.i).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="7" fill="transparent"><title>${monthLabel(q.m)}${q.est?' (estimada)':''}: ${fmt(q.y)}</title></circle>`).join('')}</svg>`}
 
 // Resultado (Resultado + Visões e indicadores numa tela só), na série acima. A tabela mostra valores, % da receita
 // (análise vertical) ou a variação sobre o mês anterior (análise horizontal).
-function resultadoView(){const s=serieVisoes(12),[,d]=s[s.length-1],usaCont=d.fonte!=='operação',cont=d,v=d.v,rb=v.receita||1,ant=s.length>1?s[s.length-2][1]:null;
+function resultadoView(){const s=serieVisoes(),iSel=Math.max(0,s.findIndex(([m])=>m===month)),[,d]=s[iSel],usaCont=d.fonte!=='operação',cont=d,v=d.v,rb=v.receita||1,antE=anteriorDe(s,iSel),ant=antE?antE[1]:null;
  const estM=x=>x.fonte==='operação',rot=([m,x])=>monthLabel(m)+(estM(x)?' (estimada)':''),modoT=['av','ah'].includes(ui.vis)?ui.vis:'valores';
  const acum={};for(const [,x] of s)if(!estM(x))for(const [k] of DRE)acum[k]=round((acum[k]||0)+(x.v[k]||0));
  // % RB da coluna ao lado (Acumulado contábil); sem meses contábeis, sobre o mês do cabeçalho.
@@ -147,7 +170,7 @@ function resultadoView(){const s=serieVisoes(12),[,d]=s[s.length-1],usaCont=d.fo
  // Indicadores do mês: valor, variação sobre o mês anterior da série (seta e sinal, cor pelo que é bom) e a linha dos
  // meses da série (a tendência que antes ficava no gráfico "Margens mês a mês").
  const fx=x=>estrutura(x),pctRb=k=>x=>x.v.receita?x.v[k]/x.v.receita*100:NaN,absRb=k=>x=>x.v.receita?Math.abs(x.v[k])/x.v.receita*100:NaN;
- const {fixos,pe}=fx(d),antM=s.length>1?new Date(s[s.length-2][0]+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'short'}):'';
+ const {fixos,pe}=fx(d),antM=antE?new Date(antE[0]+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'short'}):'';
  const despesas=['cmv','impostos','comerciais','trabalhistas','administrativas','outras'].map(k=>[LNAME[k].replace(/^\(.\)\s*/,''),-v[k]]).filter(([,val])=>val>0);
  const kt=[
   ['Receita bruta',x=>x.v.receita,'%',true,compacto,usaCont?'Contábil':'Estimativa pelos pedidos'],
@@ -169,9 +192,9 @@ function resultadoView(){const s=serieVisoes(12),[,d]=s[s.length-1],usaCont=d.fo
  ${ui.modo==='gerencial'&&ui.ajustes?ajustesView():''}
  <div class="notice">${usaCont?`<strong>Fonte: contabilidade (${cont.fonte}) de ${monthLabel(month)}.</strong> Movimento do mês de cada conta (crédito − débito), na estrutura da DRE gerencial do Excel. ${cont.pend?`${cont.pend} contas ainda sem classificação confirmada — confira em <button class="quiet small" data-g-tab="cont:competencia">Competência</button>.`:'Todas as contas classificadas.'}`:`<strong>Sem contabilidade importada para ${monthLabel(month)}: DRE estimada pela operação, para acompanhar (não para fechar).</strong> Receita, tarifas e CMV dos pedidos (${pctf(d.cobertura)} dos itens com custo); tributos ${d.est?.nomeRef?`pela alíquota efetiva de ${esc(d.est.nomeRef)}`:'pela premissa de Preços'}; ${d.est?.lancadas?.length?`despesas lançadas no mês em ${d.est.lancadas.map(k=>LNAME[k].replace(/^\(.\)\s*/,'').toLowerCase()).join(', ')}`:'nenhuma despesa lançada no mês ainda'}${d.est?.medias?.length?` e, onde ainda não há lançamento, a média dos meses fechados${d.est.fr<1?` proporcional aos ${d.est.dias} de ${d.est.dm} dias já passados`:''}`:''}. Use <button class="quiet small" data-g="toggle-detalhe">Mostrar contas</button> para ver de onde vem cada valor. Os arquivos do escritório entram em <button class="quiet small" data-g-tab="cont:competencia">Competência</button>.`}${outrosEst.length?`<br>Sem balancete de ${outrosEst.join(', ')}: esses meses saem da DRE estimada pela operação, marcados "estimada" — para acompanhar, não para fechar. Quando o balancete chegar, os números se ajustam sozinhos.`:''}</div>
  <div class="kpis" role="group" aria-label="Indicadores de ${monthLabel(month)}">${tiles}</div>
- <div class="tablebox" style="margin-bottom:22px"><div class="tabletop"><div><h2>DRE ${ui.modo==='gerencial'?'gerencial':'contábil'} do e-commerce</h2><p class="caption">${modoT==='av'?'Cada mês em % da sua receita bruta (análise vertical).':modoT==='ah'?'Variação de cada mês sobre o mês anterior (análise horizontal).':'Movimento do mês, em R$.'}</p></div><div class="row wrap">${tabs('vis',modoT,[['valores','Valores'],['av','% da receita'],['ah','Variação']])}<button class="small ${ui.detalhe?'primary':''}" data-g="toggle-detalhe">${ui.detalhe?'Ocultar contas':'Mostrar contas'}</button><button class="small" data-g="export-dre">${icon('download')} Exportar</button></div></div><div class="tablewrap"><table class="dre"><thead><tr><th>Linha</th>${s.map(([m,x])=>`<th class="num ${m===month?'purple':''}">${monthLabel(m)}${estM(x)?`<br><span class="caption">estimada${x.est?.fr>0&&x.est.fr<1?` · parcial (${x.est.dias}/${x.est.dm} dias)`:''}</span>`:''}</th>`).join('')}<th class="num">Acumulado<br><span class="caption">contábil</span></th><th class="num">% RB<br><span class="caption">${acum.receita?'do acumulado':monthLabel(month)}</span></th></tr></thead><tbody>${linhas.join('')}</tbody></table></div></div>
+ <div class="tablebox" style="margin-bottom:22px"><div class="tabletop"><div><h2>DRE ${ui.modo==='gerencial'?'gerencial':'contábil'} do e-commerce</h2><p class="caption">${modoT==='av'?'Cada mês em % da sua receita bruta (análise vertical).':modoT==='ah'?'Variação de cada mês sobre o mês anterior (análise horizontal).':'Movimento do mês, em R$.'}</p></div><div class="row wrap">${tabs('vis',modoT,[['valores','Valores'],['av','% da receita'],['ah','Variação']])}<button class="small ${ui.detalhe?'primary':''}" data-g="toggle-detalhe">${ui.detalhe?'Ocultar contas':'Mostrar contas'}</button><button class="small" data-g="export-dre">${icon('download')} Exportar</button></div></div><div class="tablewrap"><table class="dre"><thead><tr><th>Linha</th>${s.map(([m,x])=>`<th class="num ${m===month?'purple':''}">${monthLabel(m)}${estM(x)?`<br><span class="caption">estimada${x.est?.fr>0&&x.est.fr<1?` · parcial (${x.est.dias}/${x.est.dm} dias)`:''}</span>`:''}</th>`).join('')}<th class="num">Acumulado ${anoSel()}<br><span class="caption">contábil</span></th><th class="num">% RB<br><span class="caption">${acum.receita?'do acumulado':monthLabel(month)}</span></th></tr></thead><tbody>${linhas.join('')}</tbody></table></div></div>
  <div class="grid charts"><div class="card"><div class="cardhead"><h2>Cascata de ${monthLabel(month)}</h2>${icon('chart')}</div>${cascata(v)}</div>
- <div class="card"><div class="cardhead"><h2>Para onde vai cada R$ 100 vendidos · ${rot(s[s.length-1])}</h2></div><div class="hbars">${despesas.map(([l,val])=>`<div class="hbar"><span class="hbarlabel">${l}</span><strong>R$ ${(val/rb*100).toFixed(2).replace('.',',')}</strong><div class="bar"><i style="width:${Math.min(100,val/rb*100)}%;background:var(--accent)"></i></div></div>`).join('')}<div class="hbar"><span class="hbarlabel"><strong>Sobra (lucro líquido)</strong></span><strong class="${v['=ll']<0?'red':'green'}">R$ ${(v['=ll']/rb*100).toFixed(2).replace('.',',')}</strong><div class="bar"><i style="width:${Math.max(0,v['=ll']/rb*100)}%;background:var(--green)"></i></div></div></div></div></div>`}
+ <div class="card"><div class="cardhead"><h2>Para onde vai cada R$ 100 vendidos · ${rot(s[iSel])}</h2></div><div class="hbars">${despesas.map(([l,val])=>`<div class="hbar"><span class="hbarlabel">${l}</span><strong>R$ ${(val/rb*100).toFixed(2).replace('.',',')}</strong><div class="bar"><i style="width:${Math.min(100,val/rb*100)}%;background:var(--accent)"></i></div></div>`).join('')}<div class="hbar"><span class="hbarlabel"><strong>Sobra (lucro líquido)</strong></span><strong class="${v['=ll']<0?'red':'green'}">R$ ${(v['=ll']/rb*100).toFixed(2).replace('.',',')}</strong><div class="bar"><i style="width:${Math.max(0,v['=ll']/rb*100)}%;background:var(--green)"></i></div></div></div></div></div>`}
 
 
 function confronto(cont,usaCont){const ops=db.orders.filter(o=>o.date.startsWith(month)),nfs=round(ops.reduce((a,o)=>a+o.gross,0)),tarOp=round(ops.reduce((a,o)=>a+(o.feeSource&&o.feeSource!=='Bling'?o.fee:0),0)),rec=round(db.receipts.filter(r=>r.date.startsWith(month)).reduce((a,r)=>a+r.amount,0));
@@ -233,9 +256,7 @@ const ESTADO_C={ok:['ok','OK'],pend:['warn','Pendente'],erro:['bad','Diferença'
 const TIPOS_DOC=[['dre','DRE do escritório'],['outros','Outros (apurações, guias, folha…)'],['razao','Razão (arquivo)'],['balancete','Balancete (arquivo)']],TIPO_DOC=Object.fromEntries(TIPOS_DOC);
 // Os 12 meses que terminam na competência do topo (o mês tem arquivo ou não).
 function mesesEntre(de,ate){const out=[];let [y,m]=de.split('-').map(Number);for(let i=0;i<36;i++){const k=`${y}-${String(m).padStart(2,'0')}`;if(k>ate)break;out.push(k);m++;if(m>12){m=1;y++}}return out}
-function mesesFaixa(n=12){const [y,mm]=month.split('-').map(Number);return Array.from({length:n},(_,i)=>new Date(y,mm-n+i,15).toLocaleDateString('sv-SE').slice(0,7))}
 function competenciaView(s){const C=window.Competencia,fx=fechadaC(month),docs=db.accDocs.filter(d=>d.month===month),bal=db.accLines.filter(l=>l.month===month&&l.kind==='balancete'),rz=window.Razao?.lancamentos(month),rzAnt=db.accLines.filter(l=>l.month===month&&l.kind==='razao').length,cloud=window.Cloud?.ws,[tom,txt]=rotSit(s);
- const faixa=mesesFaixa().map(m=>{const [t,l]=fechadaC(m)?['ok','Fechada']:rotSit(m===month?s:situacaoMes(m));return `<button class="ctmes ${m===month?'active':''}" data-g-mes="${m}" aria-label="${esc(monthLabel(m)+': '+l)}" ${m===month?'aria-current="true"':''}><strong>${monthLabel(m)}</strong><span class="badge ${t}">${l}</span></button>`}).join('');
  const linhaArq=(t,det,ok,botoes,opcional)=>`<div class="listline"><span><strong>${t}</strong> <span class="badge ${ok?'ok':opcional?'info':'warn'}">${ok?'Recebido':opcional?'Opcional':'Pendente'}</span><br><span class="caption">${det}</span></span><div class="row wrap" style="justify-content:flex-end">${botoes}</div></div>`;
  const temRz=rz!=null||rzAnt>0,va=C?.versaoAtiva(month),so=h=>fx?'':h;
  const arquivos=`<div class="card ctarquivos"><div class="cardhead"><div><h2>Arquivos de ${monthLabel(month)}</h2><p class="caption">Tudo o que o escritório manda para a competência entra aqui.${C&&!fx?' Solte aqui vários arquivos de uma vez (de um ou de vários meses).':''}</p></div>${C&&!fx?`<div class="row wrap" style="justify-content:flex-end">${C.botaoVarios()}</div>`:''}</div>
@@ -245,8 +266,7 @@ function competenciaView(s){const C=window.Competencia,fx=fechadaC(month),docs=d
  ${docs.map(x=>`<div class="listline"><span>${icon('file')} ${esc(x.nome)}<br><span class="caption">${esc(TIPO_DOC[x.tipo]||x.tipo||'')} · ${new Date(x.time).toLocaleString('pt-BR')}${x.size?' · '+Math.ceil(x.size/1024)+' KB':''}</span></span><div class="row">${x.path?`<button class="small quiet" data-g-open="${esc(x.id)}">Abrir</button>`:''}${so(`<button class="small quiet" data-g-deldoc="${esc(x.id)}" aria-label="Remover ${esc(x.nome)}">${icon('trash')}</button>`)}</div></div>`).join('')}</div>`;
  const conf=`<div class="card"><div class="cardhead"><div><h2>Conferência de ${monthLabel(month)}</h2><p class="caption">Feita com os arquivos importados. Pendência e diferença deixam a DRE do mês menos confiável.</p></div><div class="row wrap" style="justify-content:flex-end"><span class="badge ${tom}">${txt}</span>${C?C.botaoFechar(month,s):''}</div></div>
  ${s.itens.map(i=>{const [t,l]=ESTADO_C[i.estado];return `<div class="listline"><span><span class="badge ${t}">${l}</span> <strong>${i.titulo}</strong>${i.detalhe?`<br><span class="caption">${i.detalhe}</span>`:''}</span>${i.acao&&!(fx&&/data-g-import/.test(i.acao))?`<div class="row wrap" style="justify-content:flex-end">${i.acao}</div>`:''}</div>`}).join('')}</div>`;
- return `<div class="notice"><strong>Competência de ${monthLabel(month)}.</strong> Importe aqui o razão e o balancete do escritório e anexe os PDFs. A conferência ao lado diz se o mês está pronto para a DRE; clique num mês da faixa para trocar.</div>
- <div class="ctfaixa" role="group" aria-label="Situação dos últimos 12 meses">${faixa}</div>
+ return `<div class="notice"><strong>Competência de ${monthLabel(month)}.</strong> Importe aqui o razão e o balancete do escritório e anexe os PDFs. A conferência ao lado diz se o mês está pronto para a DRE; clique num mês da faixa acima para trocar.</div>
  ${C?C.fechamentoHtml(month,s,dreMes(month)):''}
  <div class="grid two" style="margin-bottom:22px">${arquivos}${conf}</div>
  ${C?C.historicoHtml(month):''}
@@ -326,9 +346,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   case'aj-add':{if(fechadaC(month))return avisoFechada(month);const valor=TableImport.num($('#ajValor').value),desc=$('#ajDesc').value.trim();if(!valor||!desc)return toast('Informe descrição e valor.');G().ajustes.push({id:uid(),month,linha:$('#ajLinha').value,descricao:desc,valor:round(valor)});audit('Ajuste gerencial incluído',month+' · '+desc+' · '+money(valor));render();break}
   case'aj-copy':{if(fechadaC(month))return avisoFechada(month);const [y,mm]=month.split('-').map(Number),prev=new Date(y,mm-2,15).toLocaleDateString('sv-SE').slice(0,7),src=G().ajustes.filter(a=>a.month===prev);if(!src.length)return toast('O mês anterior não tem ajustes.');for(const a of src)G().ajustes.push({...a,id:uid(),month});audit('Ajustes gerenciais repetidos',prev+' → '+month);render();break}
   case'accept-all':{const {contas}=movimentos(month);let n=0;for(const c of contas)if(!db.accMap[c.conta]){db.accMap[c.conta]={linha:suggest(c.conta,c.descricao),descricao:c.descricao};n++}audit('Classificação contábil confirmada',`${n} contas · ${month}`);render();toast(`${n} contas classificadas.`);break}
-  case'export-dre':{const ss=serieVisoes(12);exportCsv(`DRE_${ui.modo}_${month}`,[['linha',...ss.map(([m,x])=>m+(x.fonte==='operação'?' (estimada)':''))],...DRE.map(([k,l])=>[l,...ss.map(([,x])=>x.v[k]||0)])]);break}
+  case'export-dre':{const ss=serieVisoes();exportCsv(`DRE_${ui.modo}_${anoSel()}`,[['linha',...ss.map(([m,x])=>m+(x.fonte==='operação'?' (estimada)':''))],...DRE.map(([k,l])=>[l,...ss.map(([,x])=>x.v[k]||0)])]);break}
   case'import-precos':importPrecos();break;
  }});
 ensure();
-window.Gestao={dreMes,dreOperacao,serieVisoes,situacaoMes,importarPrecos:()=>importPrecos(),abrirAba:k=>{ui.cont=k;if(page!=='contabil')navigate('contabil');else render()}};
+// O topo da tela DRE e Contabilidade escolhe o ano (erp.js pergunta a window.SeletorTopo antes do seletor de mês).
+window.SeletorTopo=Object.assign(window.SeletorTopo||{},{contabil:seletorAno});
+document.addEventListener('change',e=>{const t=e.target;if(t?.id==='gAno'&&/^\d{4}$/.test(t.value)){month=mesAoTrocarAno(t.value);render()}});
+window.Gestao={dreMes,dreOperacao,serieVisoes,situacaoMes,mesAoTrocarAno,anosComDados,importarPrecos:()=>importPrecos(),abrirAba:k=>{ui.cont=k;if(page!=='contabil')navigate('contabil');else render()}};
 })();

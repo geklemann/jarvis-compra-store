@@ -25,7 +25,7 @@ const mesRot=m=>M.nomeMes(m);
 let st=null;                         // estado da janela de importação
 const cache=new Map();               // competência → { carga|null, carregando, erro } (nuvem)
 const local=new Map();               // competência → { carga, linhas } (modo local: só nesta sessão)
-const ui={m:'',conta:'',de:'',ate:'',centro:'',busca:'',pagina:0,res:null,chave:'',exportando:false};
+const ui={m:'',mDe:'',mAte:'',conta:'',de:'',ate:'',centro:'',busca:'',pagina:0,res:null,chave:'',exportando:false};
 window.Reiniciar?.registrar(ui,['conta','de','ate','centro','busca','pagina']);
 
 // ───────── Leitura: Web Worker, ou na própria página quando o navegador não tem worker ─────────
@@ -204,52 +204,92 @@ async function carregar(m){const ws=Cloud.ws;try{const {data,error}=await Cloud.
 function lancamentos(m){const x=info(m);return x.carga?Number(x.carga.lancamentos)||0:null}
 function filtroAtual(){return {conta:ui.conta,de:ui.de,ate:ui.ate,centro:ui.centro.trim(),busca:ui.busca.trim()}}
 const COLS='linha,conta,classificacao,conta_nome,data,numero,historico,contrapartida,contrapartida_classificacao,centro,debito,credito,saldo,linha_origem';
-function consulta(cargaId,f){let q=Cloud.client.from('contab_razao').select(COLS,{count:'exact'}).eq('carga_id',cargaId);
+// Consulta de um ou de vários meses (pedido do dono, 17/12/2026): os lançamentos dos razões ativos dos meses do período,
+// na ordem do mês e da linha do arquivo.
+function consulta(ids,f){ids=[].concat(ids);let q=Cloud.client.from('contab_razao').select(COLS+',competencia',{count:'exact'});q=ids.length===1?q.eq('carga_id',ids[0]):q.in('carga_id',ids);
  if(f.conta)q=q.eq('conta',f.conta);if(f.de)q=q.gte('data',f.de);if(f.ate)q=q.lte('data',f.ate);if(f.centro)q=q.ilike('centro',`%${f.centro.replace(/[%_]/g,'')}%`);
  if(f.busca){const b=f.busca.replace(/[^\p{L}\p{N} \-/]/gu,' ').replace(/\s+/g,' ').trim();if(b)q=q.or(`historico.ilike.*${b}*,numero.eq.${b.replace(/ /g,'')},contrapartida.eq.${b.replace(/ /g,'')}`)}
- return q.order('linha')}
+ return ids.length===1?q.order('linha'):q.order('competencia').order('linha')}
 function filtrarLocal(linhas,f){const q=M.norm(f.busca),cc=M.norm(f.centro);return linhas.filter(l=>(!f.conta||l.conta===f.conta)&&(!f.de||(l.data||'')>=f.de)&&(!f.ate||(l.data||'')<=f.ate)&&(!cc||M.norm(l.centro).includes(cc))&&(!q||M.norm(`${l.historico} ${l.numero} ${l.contrapartida}`).includes(q)))}
 // Uma página de lançamentos com os filtros. Modo local: na hora (sem redesenhar); nuvem: busca e redesenha quando chega.
-function buscarPagina(m,carga){const f=filtroAtual(),chave=JSON.stringify([m,carga.id,f,ui.pagina]);if(ui.chave===chave&&ui.res)return;ui.chave=chave;
- if(!nuvem()){const L=filtrarLocal(local.get(m)?.linhas||[],f);ui.res={linhas:L.slice(ui.pagina*PAG,ui.pagina*PAG+PAG),total:L.length};return}
+const linhasLocais=meses=>meses.flatMap(m=>(local.get(m)?.linhas||[]).map(l=>({...l,competencia:m})));
+function buscarPagina(meses,cargas){const f=filtroAtual(),ids=cargas.map(c=>c.id),chave=JSON.stringify([meses,ids,f,ui.pagina]);if(ui.chave===chave&&ui.res)return;ui.chave=chave;
+ if(!nuvem()){const L=filtrarLocal(linhasLocais(meses),f);ui.res={linhas:L.slice(ui.pagina*PAG,ui.pagina*PAG+PAG),total:L.length};return}
  ui.res={carregando:true,linhas:[],total:0};
- (async()=>{try{const {data,count,error}=await consulta(carga.id,f).range(ui.pagina*PAG,ui.pagina*PAG+PAG-1);if(error)throw error;if(ui.chave!==chave)return;ui.res={linhas:data||[],total:count??(data||[]).length}}
+ (async()=>{try{const {data,count,error}=await consulta(ids,f).range(ui.pagina*PAG,ui.pagina*PAG+PAG-1);if(error)throw error;if(ui.chave!==chave)return;ui.res={linhas:data||[],total:count??(data||[]).length}}
   catch(e){if(ui.chave!==chave)return;ui.res={linhas:[],total:0,erro:e.message||String(e)}}
   if(typeof page==='string'&&page==='contabil')render()})()}
-function view(m){ui.m=m;const x=info(m),c=x.carga;
- if(x.carregando)return '<div class="empty">Carregando o razão…</div>';
- if(x.erro)return `<div class="notice">Não foi possível abrir o razão: ${esc(x.erro)}</div>`;
- if(!c)return `<div class="empty">Ainda não há razão de ${esc(mesRot(m))} para consultar.<br>Os arquivos do escritório entram na aba Competência.<br><button class="primary small" style="margin-top:12px" data-g-tab="cont:competencia">Abrir Competência</button>${(db.accLines||[]).some(l=>l.month===m&&l.kind==='razao')?'<p class="caption">Há linhas de razão da importação antiga neste mês (só os totais na DRE). Importe de novo em Competência para conferir e consultar lançamento a lançamento.</p>':''}</div>`;
- const v=c.validacao||{},contas=c.contas_resumo||[],F=fechoAgora(m,contas);
- buscarPagina(m,c);
- const r=ui.res||{linhas:[],total:0,carregando:true},pags=Math.max(1,Math.ceil((r.total||0)/PAG));
- return `<div class="notice"><strong>Razão de ${esc(mesRot(m))}</strong> · ${esc(c.arquivo||'')} · importado ${c.concluido_em||c.criado_em?'em '+esc(new Date(c.concluido_em||c.criado_em).toLocaleString('pt-BR')):''}${c.criado_por_email?' por '+esc(c.criado_por_email):''}.<br>${esc(v.texto||`${c.contas} contas, ${c.lancamentos} lançamentos`)}.${v.ok===false?' <span class="badge bad">Gravado com diferenças</span>':' <span class="badge ok">Conferido</span>'}${nuvem()?'':' <span class="badge warn">Só nesta sessão (modo local)</span>'}</div>
- <div class="grid metrics">${MET('Contas',Number(c.contas).toLocaleString('pt-BR'))}${MET('Lançamentos',Number(c.lancamentos).toLocaleString('pt-BR'))}${MET('Débitos',brl(c.total_debito))}${MET('Créditos',brl(c.total_credito),M.igual(c.total_debito,c.total_credito)?'iguais aos débitos':'diferença '+brl(c.total_debito-c.total_credito),M.igual(c.total_debito,c.total_credito)?'':'red')}</div>
- <div class="card" style="margin-bottom:18px"><div class="cardhead"><h2>Fecho com o balancete de ${esc(mesRot(m))}</h2>${F.semBalancete?'<span class="badge warn">Sem balancete</span>':F.diferencas.length||F.soNoBalancete.some(x=>x.grav==='erro')?'<span class="badge bad">Não fecha</span>':'<span class="badge ok">Fecha</span>'}</div>${fechoHtml(F,null)}</div>
- <div class="tablebox" style="margin-bottom:18px"><div class="tabletop"><h2>Lançamentos</h2><div class="row wrap"><button class="small" data-rz="exportar-xlsx" ${ui.exportando?'disabled':''}>${icon('download')} Excel</button><button class="small" data-rz="exportar-csv" ${ui.exportando?'disabled':''}>${icon('download')} CSV</button><button class="small" data-g-tab="cont:competencia">Importar de novo em Competência</button></div></div>
+function consLancHtml(r,pags,contas,varios){return ` <div class="tablebox" style="margin-bottom:18px"><div class="tabletop"><h2>Lançamentos</h2><div class="row wrap"><button class="small" data-rz="exportar-xlsx" ${ui.exportando?'disabled':''}>${icon('download')} Excel</button><button class="small" data-rz="exportar-csv" ${ui.exportando?'disabled':''}>${icon('download')} CSV</button>${varios?'':'<button class="small" data-g-tab="cont:competencia">Importar de novo em Competência</button>'}</div></div>
  <div class="filters" style="padding:0 20px"><select data-rz-cconta aria-label="Conta" style="max-width:340px"><option value="">Todas as contas</option>${contas.map(x=>{const cod=x.reduzido||x.classificacao;return `<option value="${esc(cod)}" ${ui.conta===cod?'selected':''}>${esc([x.reduzido,x.classificacao,x.nome].filter(Boolean).join(' · ').slice(0,70))}</option>`}).join('')}</select>
  <input type="date" data-rz-cde value="${esc(ui.de)}" aria-label="De"><input type="date" data-rz-cate value="${esc(ui.ate)}" aria-label="Até"><input data-rz-ccentro value="${esc(ui.centro)}" placeholder="Centro de custo" aria-label="Centro de custo" style="max-width:160px"><input type="search" data-rz-cbusca value="${esc(ui.busca)}" placeholder="Histórico, número ou contrapartida…" aria-label="Buscar"><button class="small quiet" data-rz="limpar-filtros">Limpar</button></div>
  ${r.erro?`<div class="notice" style="margin:0 20px 12px">Não foi possível buscar: ${esc(r.erro)}</div>`:''}
- <div class="tablewrap"><table><thead><tr><th>Conta</th><th>Data</th><th>Número</th><th>Histórico</th><th>Contrapartida</th><th>Centro</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th></tr></thead><tbody>${r.carregando?'<tr><td colspan="9" class="empty">Buscando…</td></tr>':r.linhas.map(l=>`<tr><td><strong>${esc(l.conta)}</strong> ${esc(l.classificacao||'')}<br><span class="caption">${esc(String(l.conta_nome||'').slice(0,40))}</span></td><td>${esc(M.dBR(l.data))}</td><td>${esc(l.numero||'')}</td><td style="white-space:normal;min-width:240px">${esc(l.historico||'')}</td><td>${esc(l.contrapartida||'')}${l.contrapartida_classificacao?`<br><span class="caption">${esc(l.contrapartida_classificacao)}</span>`:''}</td><td>${esc(l.centro||'')}</td><td class="num">${Number(l.debito)?brl(l.debito):''}</td><td class="num">${Number(l.credito)?brl(l.credito):''}</td><td class="num">${vNum(l.saldo)}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">Nenhum lançamento com esses filtros.</td></tr>'}</tbody></table></div>
+ <div class="tablewrap"><table><thead><tr>${varios?'<th>Mês</th>':''}<th>Conta</th><th>Data</th><th>Número</th><th>Histórico</th><th>Contrapartida</th><th>Centro</th><th class="num">Débito</th><th class="num">Crédito</th><th class="num">Saldo</th></tr></thead><tbody>${r.carregando?'<tr><td colspan="${varios?10:9}" class="empty">Buscando…</td></tr>':r.linhas.map(l=>`<tr>${varios?`<td>${esc(mesRot(l.competencia||''))}</td>`:''}<td><strong>${esc(l.conta)}</strong> ${esc(l.classificacao||'')}<br><span class="caption">${esc(String(l.conta_nome||'').slice(0,40))}</span></td><td>${esc(M.dBR(l.data))}</td><td>${esc(l.numero||'')}</td><td style="white-space:normal;min-width:240px">${esc(l.historico||'')}</td><td>${esc(l.contrapartida||'')}${l.contrapartida_classificacao?`<br><span class="caption">${esc(l.contrapartida_classificacao)}</span>`:''}</td><td>${esc(l.centro||'')}</td><td class="num">${Number(l.debito)?brl(l.debito):''}</td><td class="num">${Number(l.credito)?brl(l.credito):''}</td><td class="num">${vNum(l.saldo)}</td></tr>`).join('')||'<tr><td colspan="${varios?10:9}" class="empty">Nenhum lançamento com esses filtros.</td></tr>'}</tbody></table></div>
  <div class="row" style="justify-content:space-between;padding:12px 20px"><span class="caption">${(r.total||0).toLocaleString('pt-BR')} lançamento(s)</span><div class="row"><button class="small" data-rz="cpag-" ${ui.pagina?'':'disabled'} aria-label="Página anterior">‹</button><span class="caption">página ${ui.pagina+1} de ${pags}</span><button class="small" data-rz="cpag+" ${ui.pagina<pags-1?'':'disabled'} aria-label="Próxima página">›</button></div></div></div>
- <div class="tablebox"><div class="tabletop"><h2>Saldos por conta</h2><span class="caption">Clique numa conta para ver os lançamentos dela</span></div><div class="tablewrap"><table><thead><tr><th>Conta</th><th class="num">Saldo anterior</th><th class="num">Débitos</th><th class="num">Créditos</th><th class="num">Saldo final</th><th class="num">Lançamentos</th><th></th></tr></thead><tbody>${contas.map(x=>{const cod=x.reduzido||x.classificacao;return `<tr><td><button class="quiet small" data-rz-cver="${esc(cod)}" style="padding:2px 4px;text-align:left;justify-content:flex-start"><strong>${esc(x.reduzido||'')}</strong>&nbsp;${esc(x.classificacao||'')} · ${esc(x.nome||'')}</button></td><td class="num">${brl(x.saldo_anterior)}</td><td class="num">${brl(x.debito)}</td><td class="num">${brl(x.credito)}</td><td class="num">${brl(x.saldo_final)}</td><td class="num">${Number(x.lancamentos).toLocaleString('pt-BR')}</td><td>${x.ok===false?'<span class="badge bad">não fecha</span>':''}</td></tr>`}).join('')}</tbody></table></div></div>`}
+`}
+function consSaldosHtml(contas,titulo){return ` <div class="tablebox"><div class="tabletop"><h2>${titulo||'Saldos por conta'}</h2><span class="caption">Clique numa conta para ver os lançamentos dela</span></div><div class="tablewrap"><table><thead><tr><th>Conta</th><th class="num">Saldo anterior</th><th class="num">Débitos</th><th class="num">Créditos</th><th class="num">Saldo final</th><th class="num">Lançamentos</th><th></th></tr></thead><tbody>${contas.map(x=>{const cod=x.reduzido||x.classificacao;return `<tr><td><button class="quiet small" data-rz-cver="${esc(cod)}" style="padding:2px 4px;text-align:left;justify-content:flex-start"><strong>${esc(x.reduzido||'')}</strong>&nbsp;${esc(x.classificacao||'')} · ${esc(x.nome||'')}</button></td><td class="num">${brl(x.saldo_anterior)}</td><td class="num">${brl(x.debito)}</td><td class="num">${brl(x.credito)}</td><td class="num">${brl(x.saldo_final)}</td><td class="num">${Number(x.lancamentos).toLocaleString('pt-BR')}</td><td>${x.ok===false?'<span class="badge bad">não fecha</span>':''}</td></tr>`}).join('')}</tbody></table></div></div>`}
+function viewMes(m){const x=info(m),c=x.carga;
+ if(x.carregando)return perHtml(m)+'<div class="empty">Carregando o razão…</div>';
+ if(x.erro)return `<div class="notice">Não foi possível abrir o razão: ${esc(x.erro)}</div>`;
+ if(!c)return `${perHtml(m)}<div class="empty">Ainda não há razão de ${esc(mesRot(m))} para consultar.<br>Os arquivos do escritório entram na aba Competência.<br><button class="primary small" style="margin-top:12px" data-g-tab="cont:competencia">Abrir Competência</button>${(db.accLines||[]).some(l=>l.month===m&&l.kind==='razao')?'<p class="caption">Há linhas de razão da importação antiga neste mês (só os totais na DRE). Importe de novo em Competência para conferir e consultar lançamento a lançamento.</p>':''}</div>`;
+ const v=c.validacao||{},contas=c.contas_resumo||[],F=fechoAgora(m,contas);
+ buscarPagina([m],[c]);
+ const r=ui.res||{linhas:[],total:0,carregando:true},pags=Math.max(1,Math.ceil((r.total||0)/PAG));
+ return `${perHtml(m)}<div class="notice"><strong>Razão de ${esc(mesRot(m))}</strong> · ${esc(c.arquivo||'')} · importado ${c.concluido_em||c.criado_em?'em '+esc(new Date(c.concluido_em||c.criado_em).toLocaleString('pt-BR')):''}${c.criado_por_email?' por '+esc(c.criado_por_email):''}.<br>${esc(v.texto||`${c.contas} contas, ${c.lancamentos} lançamentos`)}.${v.ok===false?' <span class="badge bad">Gravado com diferenças</span>':' <span class="badge ok">Conferido</span>'}${nuvem()?'':' <span class="badge warn">Só nesta sessão (modo local)</span>'}</div>
+ <div class="grid metrics">${MET('Contas',Number(c.contas).toLocaleString('pt-BR'))}${MET('Lançamentos',Number(c.lancamentos).toLocaleString('pt-BR'))}${MET('Débitos',brl(c.total_debito))}${MET('Créditos',brl(c.total_credito),M.igual(c.total_debito,c.total_credito)?'iguais aos débitos':'diferença '+brl(c.total_debito-c.total_credito),M.igual(c.total_debito,c.total_credito)?'':'red')}</div>
+ <div class="card" style="margin-bottom:18px"><div class="cardhead"><h2>Fecho com o balancete de ${esc(mesRot(m))}</h2>${F.semBalancete?'<span class="badge warn">Sem balancete</span>':F.diferencas.length||F.soNoBalancete.some(x=>x.grav==='erro')?'<span class="badge bad">Não fecha</span>':'<span class="badge ok">Fecha</span>'}</div>${fechoHtml(F,null)}</div>
+${consLancHtml(r,pags,contas,false)}
+ ${consSaldosHtml(contas)}`}
+// Período da consulta (pedido do dono, 17/12/2026): um mês (o da faixa) ou vários meses do mesmo ano. Clicar noutro mês
+// da faixa volta para só ele.
+const mesesEntre=(de,ate)=>{if(de>ate)[de,ate]=[ate,de];const out=[];let [y,m]=de.split('-').map(Number);while(out.length<240){const k=`${y}-${String(m).padStart(2,'0')}`;out.push(k);if(k>=ate)break;if(++m>12){m=1;y++}}return out};
+const mesAgora=()=>new Date().toLocaleDateString('sv-SE').slice(0,7);
+const mesesDoAno=m=>{const a=m.slice(0,4),lim=[mesAgora(),m].sort().at(-1);return Array.from({length:12},(_,i)=>`${a}-${String(i+1).padStart(2,'0')}`).filter(k=>k<=lim)};
+function periodo(){return mesesEntre(ui.mDe||ui.m,ui.mAte||ui.m)}
+function perHtml(m){const op=mesesDoAno(m),R=periodo(),sel=v=>op.map(x=>`<option value="${x}" ${x===v?'selected':''}>${esc(mesRot(x))}</option>`).join('');
+ return `<div class="row wrap rzper" style="gap:8px;margin-bottom:14px;align-items:center"><span class="caption">Consultar</span><select data-rz-mde aria-label="Do mês">${sel(R[0])}</select><span class="caption">até</span><select data-rz-mate aria-label="Até o mês">${sel(R.at(-1))}</select>
+ <button class="small ${R.length===1?'primary':''}" data-rz="per-mes">Só ${esc(mesRot(m))}</button><button class="small ${R.length>1&&R[0]===op[0]&&R.at(-1)===op.at(-1)?'primary':''}" data-rz="per-ano">Ano todo</button></div>`}
+// Saldos por conta no período: o saldo anterior do primeiro mês em que a conta aparece, débitos, créditos e lançamentos
+// somados, o saldo final do último mês.
+function somarContas(cargas){const mp=new Map();
+ for(const c of cargas)for(const x of c.contas_resumo||[]){const k=x.reduzido||x.classificacao;let a=mp.get(k);
+  if(!a){a={...x,debito:0,credito:0,lancamentos:0,ok:true};mp.set(k,a)}
+  a.debito=r2(a.debito+(Number(x.debito)||0));a.credito=r2(a.credito+(Number(x.credito)||0));a.lancamentos+=Number(x.lancamentos)||0;a.saldo_final=x.saldo_final;if(x.ok===false)a.ok=false}
+ return [...mp.values()]}
+function view(m){if(ui.m!==m){ui.m=m;ui.mDe=ui.mAte=m;ui.pagina=0;ui.res=null;ui.chave=''}
+ const R=periodo();if(R.length===1)return viewMes(R[0]);
+ const xs=R.map(k=>[k,info(k)]),rot=`${mesRot(R[0])} a ${mesRot(R.at(-1))}`;
+ if(xs.some(([,x])=>x.carregando))return perHtml(m)+'<div class="empty">Carregando o razão…</div>';
+ const er=xs.find(([,x])=>x.erro);if(er)return `${perHtml(m)}<div class="notice">Não foi possível abrir o razão de ${esc(mesRot(er[0]))}: ${esc(er[1].erro)}</div>`;
+ const com=xs.filter(([,x])=>x.carga),sem=xs.filter(([,x])=>!x.carga).map(([k])=>mesRot(k));
+ if(!com.length)return `${perHtml(m)}<div class="empty">Nenhum razão importado de ${esc(rot)}.<br>Os arquivos do escritório entram na aba Competência.</div>`;
+ const cargas=com.map(([,x])=>x.carga),meses=com.map(([k])=>k),contas=somarContas(cargas);
+ const tot=k=>r2(cargas.reduce((a,c)=>a+(Number(c[k])||0),0)),deb=tot('total_debito'),cred=tot('total_credito'),nl=cargas.reduce((a,c)=>a+(Number(c.lancamentos)||0),0);
+ buscarPagina(meses,cargas);
+ const r=ui.res||{linhas:[],total:0,carregando:true},pags=Math.max(1,Math.ceil((r.total||0)/PAG));
+ const linhaMes=([k,x])=>{const c=x.carga,v=c.validacao||{},F=fechoAgora(k,c.contas_resumo||[]);
+  return `<tr><td><button class="quiet small" data-rz-vermes="${k}" style="padding:2px 4px">${esc(mesRot(k))}</button></td><td>${esc(c.arquivo||'')}</td><td class="num">${Number(c.lancamentos).toLocaleString('pt-BR')}</td><td class="num">${brl(c.total_debito)}</td><td class="num">${brl(c.total_credito)}</td><td>${v.ok===false?'<span class="badge bad">Gravado com diferenças</span>':'<span class="badge ok">Conferido</span>'} ${F.semBalancete?'<span class="badge warn">Sem balancete</span>':F.diferencas.length||F.soNoBalancete.some(y=>y.grav==='erro')?'<span class="badge bad">Não fecha</span>':'<span class="badge ok">Fecha</span>'}</td></tr>`};
+ return `${perHtml(m)}<div class="notice"><strong>Razão de ${esc(rot)}</strong> · ${com.length} de ${R.length} meses com razão importado.${sem.length?` Sem razão: ${esc(sem.join(', '))} (os lançamentos e os saldos abaixo não têm esses meses).`:''}${nuvem()?'':' <span class="badge warn">Só nesta sessão (modo local)</span>'}</div>
+ <div class="grid metrics">${MET('Meses com razão',`${com.length} de ${R.length}`)}${MET('Lançamentos',nl.toLocaleString('pt-BR'))}${MET('Débitos',brl(deb))}${MET('Créditos',brl(cred),M.igual(deb,cred)?'iguais aos débitos':'diferença '+brl(deb-cred),M.igual(deb,cred)?'':'red')}</div>
+ <div class="tablebox" style="margin-bottom:18px"><div class="tabletop"><h2>Meses do período</h2><span class="caption">Clique num mês para ver só ele, com o fecho com o balancete</span></div><div class="tablewrap"><table><thead><tr><th>Mês</th><th>Arquivo</th><th class="num">Lançamentos</th><th class="num">Débitos</th><th class="num">Créditos</th><th>Situação</th></tr></thead><tbody>${com.map(linhaMes).join('')}</tbody></table></div></div>
+ ${consLancHtml(r,pags,contas,true)}
+ ${consSaldosHtml(contas,`Saldos por conta · ${esc(rot)}`)}`}
 // O fecho com o balancete calculado agora (o balancete pode ter chegado depois do razão).
 function fechoAgora(m,contas){const cs=contas.map((x,k)=>({k,reduzido:x.reduzido||'',classificacao:x.classificacao||'',nome:x.nome||'',saldoFinal:Number(x.saldo_final)||0,debito:Number(x.debito)||0,credito:Number(x.credito)||0}));
  return M.fechoBalancete({contas:cs},cs,balanceteDe(m))}
-async function exportar(tipo){const m=ui.m,c=info(m).carga;if(!c)return;ui.exportando=true;render();
+async function exportar(tipo){const R=periodo(),com=R.filter(k=>info(k).carga),ids=com.map(k=>info(k).carga.id);if(!com.length)return;ui.exportando=true;render();
  try{const f=filtroAtual();let L=[];
-  if(!nuvem())L=filtrarLocal(local.get(m)?.linhas||[],f);
-  else{const {count,error}=await consulta(c.id,f).range(0,0);if(error)throw error;const n=count||0,pags=Math.ceil(n/1000),res=new Array(pags);let prox=0;
-   const trab=async()=>{while(prox<pags){const i=prox++;const {data,error}=await consulta(c.id,f).range(i*1000,i*1000+999);if(error)throw error;res[i]=data||[]}};
+  if(!nuvem())L=filtrarLocal(linhasLocais(com),f);
+  else{const {count,error}=await consulta(ids,f).range(0,0);if(error)throw error;const n=count||0,pags=Math.ceil(n/1000),res=new Array(pags);let prox=0;
+   const trab=async()=>{while(prox<pags){const i=prox++;const {data,error}=await consulta(ids,f).range(i*1000,i*1000+999);if(error)throw error;res[i]=data||[]}};
    await Promise.all(Array.from({length:Math.min(4,pags)},trab));L=res.flat()}
-  const cab=['Conta (reduzido)','Classificação','Nome da conta','Data','Número','Histórico','Contrapartida','Classificação da contrapartida','Centro de custo','Débito','Crédito','Saldo','Linha no arquivo'];
-  const nome=`Jarvis - Razão - ${mesRot(m)}${f.conta?' - conta '+f.conta:''}`.replace(/[\\/:*?"<>|]+/g,'-');
+  const varios=R.length>1,cab=[...(varios?['Mês']:[]),'Conta (reduzido)','Classificação','Nome da conta','Data','Número','Histórico','Contrapartida','Classificação da contrapartida','Centro de custo','Débito','Crédito','Saldo','Linha no arquivo'];
+  const nome=`Jarvis - Razão - ${varios?`${mesRot(R[0])} a ${mesRot(R.at(-1))}`:mesRot(R[0])}${f.conta?' - conta '+f.conta:''}`.replace(/[\\/:*?"<>|]+/g,'-');
   if(tipo==='xlsx'){if(!window.XLSX)throw Error('A biblioteca do Excel não carregou. Recarregue a página.');
-   const aoa=[cab,...L.map(l=>[l.conta,l.classificacao||'',l.conta_nome||'',l.data?new Date(l.data+'T12:00:00Z'):'',l.numero||'',l.historico||'',l.contrapartida||'',l.contrapartida_classificacao||'',l.centro||'',Number(l.debito)||0,Number(l.credito)||0,l.saldo==null?'':Number(l.saldo),l.linha_origem||''])];
-   const ws=XLSX.utils.aoa_to_sheet(aoa,{cellDates:true,dateNF:'dd/mm/yyyy'});ws['!cols']=[10,16,30,11,10,50,12,16,14,14,14,14,10].map(w=>({wch:w}));
-   for(let r=1;r<aoa.length;r++)for(const col of [9,10,11]){const ref=XLSX.utils.encode_cell({r,c:col});if(ws[ref]&&ws[ref].t==='n')ws[ref].z='#,##0.00'}
+   const aoa=[cab,...L.map(l=>[...(varios?[mesRot(l.competencia||'')]:[]),l.conta,l.classificacao||'',l.conta_nome||'',l.data?new Date(l.data+'T12:00:00Z'):'',l.numero||'',l.historico||'',l.contrapartida||'',l.contrapartida_classificacao||'',l.centro||'',Number(l.debito)||0,Number(l.credito)||0,l.saldo==null?'':Number(l.saldo),l.linha_origem||''])];
+   const ws=XLSX.utils.aoa_to_sheet(aoa,{cellDates:true,dateNF:'dd/mm/yyyy'});ws['!cols']=[...(varios?[12]:[]),10,16,30,11,10,50,12,16,14,14,14,14,10].map(w=>({wch:w}));
+   for(let r=1;r<aoa.length;r++)for(const col of [9,10,11].map(c=>c+(varios?1:0))){const ref=XLSX.utils.encode_cell({r,c:col});if(ws[ref]&&ws[ref].t==='n')ws[ref].z='#,##0.00'}
    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Razão');XLSX.writeFile(wb,nome+'.xlsx')}
-  else{const n=v=>v==null||v===''?'':String(r2(v)).replace('.',',');download(nome+'.csv',csv([cab,...L.map(l=>[l.conta,l.classificacao||'',l.conta_nome||'',M.dBR(l.data),l.numero||'',l.historico||'',l.contrapartida||'',l.contrapartida_classificacao||'',l.centro||'',n(l.debito),n(l.credito),n(l.saldo),l.linha_origem||''])]))}
+  else{const n=v=>v==null||v===''?'':String(r2(v)).replace('.',',');download(nome+'.csv',csv([cab,...L.map(l=>[...(varios?[mesRot(l.competencia||'')]:[]),l.conta,l.classificacao||'',l.conta_nome||'',M.dBR(l.data),l.numero||'',l.historico||'',l.contrapartida||'',l.contrapartida_classificacao||'',l.centro||'',n(l.debito),n(l.credito),n(l.saldo),l.linha_origem||''])]))}
   toast(`${L.length.toLocaleString('pt-BR')} lançamento(s) exportado(s).`)}
  catch(e){toast('Não foi possível exportar: '+(e.message||e))}
  ui.exportando=false;render()}
@@ -261,6 +301,7 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('button');if(!b
  if(d.rzTab&&st){st.aba2=d.rzTab;paint();return}
  if(d.rzVerconta!=null&&st){st.aba2='lanc';st.conta=String(d.rzVerconta);st.pagina=0;st.filtroIx=null;paint();return}
  if(d.rzCver!=null){ui.conta=d.rzCver;ui.pagina=0;render();return}
+ if(d.rzVermes){month=d.rzVermes;ui.m=d.rzVermes;ui.mDe=ui.mAte=d.rzVermes;ui.pagina=0;render();return}
  switch(d.rz){
   case'importar':importar();break;
   case'confirmar':confirmar();break;
@@ -272,6 +313,8 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('button');if(!b
   case'ver':{const comp=st?.competencia;closeModal();st=null;Object.assign(ui,{conta:'',de:'',ate:'',centro:'',busca:'',pagina:0,res:null,chave:''});if(comp&&typeof month==='string'&&comp!==month)month=comp;window.Gestao?.abrirAba?.('razao');break}
   case'cpag-':ui.pagina=Math.max(0,ui.pagina-1);render();break;
   case'cpag+':ui.pagina++;render();break;
+  case'per-mes':ui.mDe=ui.mAte=ui.m;ui.pagina=0;render();break;
+  case'per-ano':{const op=mesesDoAno(ui.m);ui.mDe=op[0];ui.mAte=op.at(-1);ui.pagina=0;render();break}
   case'limpar-filtros':Object.assign(ui,{conta:'',de:'',ate:'',centro:'',busca:'',pagina:0});render();break;
   case'exportar-xlsx':exportar('xlsx');break;
   case'exportar-csv':exportar('csv');break;
@@ -288,6 +331,7 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset||{};
  if(d.rzSoprob!=null&&st){st.soProblemas=t.checked;st.pagina=0;paintTabela();return}
  if(d.rzComerros!=null&&st){st.comErros=t.checked;const b=document.querySelector('[data-rz="confirmar"]');if(b)b.disabled=!st.comErros&&!st.V?.resumo.ok;return}
  if(d.rzCentro!=null&&st?.R){const l=st.R.lancs[Number(d.rzCentro)];if(l){l.centro=t.value.trim();st.edicoes[l.linha]=l.centro}return}
+ if(d.rzMde!=null||d.rzMate!=null){if(/^\d{4}-\d{2}$/.test(t.value)){if(d.rzMde!=null)ui.mDe=t.value;else ui.mAte=t.value;if(ui.mDe>ui.mAte)[ui.mDe,ui.mAte]=[ui.mAte,ui.mDe];ui.pagina=0;render()}return}
  if(d.rzCconta!=null){ui.conta=t.value;ui.pagina=0;render();return}
  if(d.rzCde!=null){ui.de=t.value;ui.pagina=0;render();return}
  if(d.rzCate!=null){ui.ate=t.value;ui.pagina=0;render();return}
@@ -296,6 +340,6 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset||{};
 let tBusca=null;
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset||{};if(d.rzBusca!=null&&st){st.busca=t.value;st.pagina=0;clearTimeout(tBusca);tBusca=setTimeout(paintTabela,180)}});
 
-window.Razao={linhasDoPdf,importar,view,info,lancamentos,limpar,exportar,fechoAgora,ui,
+window.Razao={linhasDoPdf,importar,view,periodo,mesesEntre,somarContas,info,lancamentos,limpar,exportar,fechoAgora,ui,
  _estado:()=>st,_processar:processar,_chamar:chamar,_lerLinhas:async(rows,linhas,nome='teste.xlsx')=>{if(!st)importar();st.nome=nome;const r=await chamar({tipo:'linhas',rows,linhas});aplicarLeitura(r);await processar()},_local:local,_cache:cache};
 })();
