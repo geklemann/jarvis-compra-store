@@ -15,7 +15,9 @@ const p1=v=>(v*100).toFixed(1).replace('.',',')+'%';
 const PM=()=>window.PrecoMotor;
 let cache=null;
 // Tributos sobre a venda: os de Preços e margem › Regras de venda (os mesmos da Formação de preço).
-function aliqTributos(){try{const t=window.Preco?.tributos?.();if(t)return {r:t.pct/100,m:null,t}}catch{}return {r:0.24,m:null}}
+// Desde 16/12/2026 (pedido do dono: a margem real por plataforma com o DIFAL) cada pedido leva o DIFAL das notas do canal
+// dele (Preco.tributos(canal), da RPC difal_por_plataforma); r é a média, para o texto da tela, e c(canal) o do canal.
+function aliqTributos(){try{const P=window.Preco,t=P?.tributos?.();if(t){const r=t.pct/100,m=new Map(),c=canal=>{if(!m.has(canal)){let v=r;try{const x=P.tributos(canal);if(x)v=x.pct/100}catch{}m.set(canal,v)}return m.get(canal)};return {r,c,m:null,t}}}catch{}return {r:0.24,c:()=>0.24,m:null}}
 // Anúncios pagos + despesas fixas (% da venda), das Regras de venda: da contribuição à margem líquida.
 function despesasPct(){try{const P=window.Preco;return P?(P.ads().pct+P.fixas().pct)/100:0}catch{return 0}}
 // Custo por SKU: o custo do produto de Preços e margem › Custo do produto (última nota de entrada com frete, IPI e ST,
@@ -34,7 +36,7 @@ const tarifaReal=o=>{const f=o.feeSource||o.fee_source||'';return f===o.platform
 const cancelado=o=>window.Parametros.cancelado(o);
 const PAR=k=>window.Parametros.get(k);
 function lucroPedido(o,custo,aliq){if(cancelado(o))return null;if(!tarifaReal(o))return {semTarifa:true};let cmv=0;for(const it of o.items||[]){const c=custo.get(String(it.sku||'').trim());if(!c)return {falta:true};cmv+=(c.c+c.e)*(Number(it.qty)||0)}
- const frete=0,trib=o.gross*aliq;/* com tarifa da API o frete do vendedor já está na tarifa (ML: sale_fee + frete) */return {cmv,frete,trib,lucro:o.gross-o.fee-frete-cmv-trib}}
+ const frete=0,trib=o.gross*(typeof aliq==='function'?aliq(o.platform):aliq);/* com tarifa da API o frete do vendedor já está na tarifa (ML: sale_fee + frete) */return {cmv,frete,trib,lucro:o.gross-o.fee-frete-cmv-trib}}
 // Período: 'mes' = mês da nota (competência do cabeçalho) ou os últimos N dias.
 function intervalo(per=ui.periodo){if(per==='mes'&&window.Periodo?.ativo?.('margem')){const I=window.Periodo.intervalo('margem');return [I.de,I.ate]}if(per==='mes'){const m=typeof month==='string'?month:new Date().toLocaleDateString('sv-SE').slice(0,7),[a,b]=m.split('-').map(Number);return [m+'-01',new Date(a,b,0).toLocaleDateString('sv-SE')]}return [menos(Number(per)||30),'9999-12-31']}
 const rotPeriodo=(per=ui.periodo)=>per==='mes'?(window.Periodo?.ativo?.('margem')?window.Periodo.rotulo('margem'):'mês da nota'):`últimos ${per} dias`;
@@ -43,9 +45,9 @@ function pedidosDe(ini,fim,custo,aliq){const peds=[],cancelados=[],semTarifa=[];
   if(!x){cancelados.push(o);continue}if(x.semTarifa){semTarifa.push(o);continue}if(x.falta){semCusto++;continue}
   peds.push({o,...x,m:o.gross?x.lucro/o.gross:0,feeP:o.gross?o.fee/o.gross:0})}
  return {peds,cancelados,semTarifa,semCusto}}
-function calcular(){const [ini,fim]=intervalo(),k=[db.orders.length,ini,fim,chaveCusto(),JSON.stringify(db.pricing?.tributos||''),(db.accLines||[]).length,window.Parametros.versao()].join('|');if(cache?.k===k)return cache.v;
+function calcular(){const [ini,fim]=intervalo(),k=[db.orders.length,ini,fim,chaveCusto(),JSON.stringify(db.pricing?.tributos||''),(db.accLines||[]).length,window.Parametros.versao(),window.Preco?.difalCanaisChave?.()||''].join('|');if(cache?.k===k)return cache.v;
  taxaML=null;const custo=mapaCusto();
- const {r:aliq,m:mesAliq}=aliqTributos(),{peds,cancelados,semTarifa,semCusto}=pedidosDe(ini,fim,custo,aliq);
+ const {r:aliq,c:aliqCanal,m:mesAliq}=aliqTributos(),{peds,cancelados,semTarifa,semCusto}=pedidosDe(ini,fim,custo,aliqCanal);
  // Tarifa fora do padrão: acima de 1,5× a mediana do canal para o mesmo produto principal (e R$ 5 acima dela; Parâmetros).
  const med=new Map();for(const x of peds){const k=x.o.platform+'|'+(x.o.items?.[0]?.sku||'');(med.get(k)||med.set(k,[]).get(k)).push(x.feeP)}
  for(const [k,l] of med){l.sort((a,b)=>a-b);med.set(k,l[Math.floor(l.length/2)])}
@@ -54,8 +56,8 @@ function calcular(){const [ini,fim]=intervalo(),k=[db.orders.length,ini,fim,chav
 // O real dos últimos N dias por anúncio (canal + SKU), independente do período da tela: é o "Real 30 d" da Formação de
 // preço e o frete médio de cada produto das Regras de venda (Preco.real, Preco.freteLoja).
 let realCache=null;
-function realAnuncios(dias=30){const ini=menos(dias),k=[db.orders.length,ini,chaveCusto(),window.Parametros.versao()].join('|');if(realCache?.k===k)return realCache.v;
- const {peds}=pedidosDe(ini,'9999-12-31',mapaCusto(),aliqTributos().r),m=new Map();for(const g of agregar(peds).values())m.set(g.canal+'|'+String(g.sku||'').trim(),g);realCache={k,v:m};return m}
+function realAnuncios(dias=30){const ini=menos(dias),k=[db.orders.length,ini,chaveCusto(),window.Parametros.versao(),window.Preco?.difalCanaisChave?.()||''].join('|');if(realCache?.k===k)return realCache.v;
+ const {peds}=pedidosDe(ini,'9999-12-31',mapaCusto(),aliqTributos().c),m=new Map();for(const g of agregar(peds).values())m.set(g.canal+'|'+String(g.sku||'').trim(),g);realCache={k,v:m};return m}
 // Da contribuição à margem líquida: anúncios pagos e despesas fixas pelos % das Regras de venda (os mesmos da Formação).
 function liquido(g){const d=despesasPct();g.desp=g.venda*d;g.ll=g.lucro-g.desp;g.ml=g.venda?g.ll/g.venda:0;return g}
 const nn=v=>Number(v)||0;
@@ -147,7 +149,7 @@ function view(){if(ui.aba==='mudou')return barraTopo([])+(window.RaioX?.view?.()
  const cabG=['Pedidos','Vendido','Contribuição','% contrib.','Anúncios e fixas','Margem líquida','% líquida'],linG=g=>[`<strong>${esc(g.k)}</strong>`,(g.n||0).toLocaleString('pt-BR',{maximumFractionDigits:0}),money(g.venda),`<span class="${g.lucro<0?'red':''}">${money(g.lucro)}</span>`,barra(g.m),money(-g.desp),`<strong class="${g.ll<0?'red':'green'}">${money(g.ll)}</strong>`,`<span class="${g.ml<0?'red':''}">${p1(g.ml)}</span>`];
  return `${barraTopo(canais)}
  <div class="grid kpis4">${kpi('Vendido (com custo e tarifa real)',money(venda),`${l.length.toLocaleString('pt-BR')} pedidos · ${nc.length} cancelados fora`)}${kpi('Margem de contribuição',p1(venda?lucro/venda:0),`${money(lucro)} · antes de anúncios e fixas`,lucro<0?'red':'green')}${kpi('Margem líquida',p1(T.ml),`${money(T.ll)} · alvo ${String(mt.alvo).replace('.',',')}%`,T.ll<0?'red':T.ml*100<mt.alvo?'gold':'green')}${kpi('A conferir',fora.length.toLocaleString('pt-BR'),`tarifas fora do padrão · ${money(excesso)} a contestar`,fora.length?'gold':'')}</div>
- <p class="caption">Tributos ${p1(aliq)} (${esc(P?.tributos?.()?.texto||'')}), anúncios e despesas fixas ${p1(dp)} da venda: as Regras de venda de Preços e margem. ${ns.length?`${ns.length} pedido(s) ainda sem a tarifa real do marketplace ficaram fora. `:''}${semCusto?`<span class="gold">${semCusto} pedido(s) fora por falta de custo do produto.</span>`:''}</p>
+ <p class="caption">Tributos ${p1(aliq)} na média (${esc(P?.tributos?.()?.texto||'')})${difalNota(canais)}, anúncios e despesas fixas ${p1(dp)} da venda: as Regras de venda de Preços e margem. ${ns.length?`${ns.length} pedido(s) ainda sem a tarifa real do marketplace ficaram fora. `:''}${semCusto?`<span class="gold">${semCusto} pedido(s) fora por falta de custo do produto.</span>`:''}</p>
  ${ui.aba==='anuncios'?(()=>{const A=anuncios(l,aliq,custoDe),pj=A.filter(a=>a.st==='prejuizo'),ab=A.filter(a=>a.st==='abaixo');const ST={prejuizo:['bad','prejuízo'],abaixo:['warn','abaixo do alvo'],ok:['ok','saudável'],poucos:['','poucas vendas']};
   return `<div class="notice ${pj.length?'warnbox':''}"><strong>${pj.length} anúncio(s) abaixo do Mínimo</strong> (margem líquida negativa) e ${ab.length} abaixo do alvo de ${String(mt.alvo).replace('.',',')}%. Passe o mouse nos valores para ver a conta; o detalhe da tarifa (comissão, taxa, frete, rebate, repasse menor) fica no balão de "Canal". Clique no título de uma coluna para ordenar.</div>`+tabela(['Anúncio','Canal','Unid.','Preço médio','Custo','Custo do canal','Tributos','Contribuição','Líquida','Mínimo · alvo','Situação'],A.slice(0,400).map(a=>{const tip=(h,v)=>`<span class="mgtip" data-tip="${esc(h)}">${v}</span>`;
    return [[`<div class="estprod"><span><button class="fplink" data-mg-abrir="${esc(a.sku||'')}"><strong>${esc(String(a.nome).slice(0,60))}</strong></button><br><span class="caption mono">${esc(a.sku||'')}</span></span></div>`,String(a.nome)],esc(a.canal),[Math.round(a.u).toLocaleString('pt-BR'),a.u],[money(a.preco),a.preco],[tip(tipCusto(a,custoInfo(a.sku)),money(a.custo)),a.custo],
@@ -156,9 +158,27 @@ function view(){if(ui.aba==='mudou')return barraTopo([])+(window.RaioX?.view?.()
     [a.min?tip(tipMinimo(a),`<strong class="${a.preco<a.min?'red':''}">${money(a.min)}</strong><br><span class="caption">${a.alvo?money(a.alvo):'—'}</span>`):'—',a.min||0],[`<span class="badge ${ST[a.st][0]}">${ST[a.st][1]}</span>`,{prejuizo:0,abaixo:1,ok:2,poucos:3}[a.st]]]}))})()
  :ui.aba==='produtos'?tabela(['Produto',...cabG],[T,...prodsV.slice(0,400)].map(linG))
  :ui.aba==='canais'?tabela(['Canal',...cabG],[T,...porCanal].map(linG))
+ :ui.aba==='difal'?difalView(l)
  :ui.aba==='pedidos'?`<p class="caption">Pedidos com margem de contribuição negativa: venderam abaixo do Piso (não pagaram nem o produto, o canal e os tributos).</p>`+tabela(['Pedido','Canal','Data','Venda','Tarifa','Frete','Custo','Tributos','Contribuição'],neg.sort((a,b)=>a.lucro-b.lucro).slice(0,300).map(x=>[`<span class="mono clickrow" data-order="${esc(x.o.id)}">${esc(x.o.id)}</span><br><span class="caption">${esc((x.o.items||[]).map(i=>i.title||i.sku).join(' · ').slice(0,60))}</span>`,esc(x.o.platform),new Date(x.o.date+'T12:00:00').toLocaleDateString('pt-BR'),money(x.o.gross),money(x.o.fee),money(x.frete),money(x.cmv),money(x.trib),`<strong class="red">${money(x.lucro)}</strong>`]))
  :tabela(['Pedido','Canal','Produto','Venda','Tarifa','% cobrado','Normal do canal','Excesso'],fora.sort((a,b)=>b.tarifaExcesso-a.tarifaExcesso).slice(0,300).map(x=>[`<span class="mono clickrow" data-order="${esc(x.o.id)}">${esc(x.o.id)}</span>`,esc(x.o.platform),esc((x.o.items?.[0]?.title||'').slice(0,50)),money(x.o.gross),money(x.o.fee),p1(x.feeP),p1(x.feeP-x.tarifaExcesso/x.o.gross),`<strong class="gold">${money(x.tarifaExcesso)}</strong>`]))}`}
-const ABAS=[['anuncios','Por anúncio'],['produtos','Por produto'],['canais','Por canal'],['pedidos','Pedidos com prejuízo'],['tarifas','Tarifas fora do padrão'],['mudou','O que mudou (Raio-X)']];
+// ─── DIFAL por canal (16/12/2026, pedido do dono: "margem real por plataforma com o DIFAL") ───
+// O DIFAL + FCP das notas do período por plataforma e por UF de destino (RPC difal_por_plataforma, via Preco.difalCanais):
+// quanto cada canal paga de DIFAL sobre o que vende e quanto isso muda a margem frente à média que valia para todos.
+function difalPeriodo(){const [ini,fim]=intervalo(),hoje=new Date().toLocaleDateString('sv-SE');return window.Preco?.difalCanais?.(ini,fim>hoje?hoje:fim)||null}
+function difalNota(canais){const P=window.Preco;if(!P?.difalDoCanal)return '';const l=[...new Set(canais)].map(c=>P.difalDoCanal(c)).filter(Boolean);
+ return l.length?`; DIFAL de cada canal: ${l.map(d=>`${esc(d.plataforma)} ${p1(d.pct/100)}`).join(' · ')}`:''}
+function difalView(l){const d=difalPeriodo(),P=window.Preco,med=P?.tributos?.()?.difal;
+ if(!d)return `<div class="notice">${window.Cloud?.ws?'Lendo o DIFAL das notas do período…':'O DIFAL por canal vem das notas lidas do Bling (Fiscal › DIFAL e GNRE): entre na nuvem para ver.'}</div>`;
+ if(!d.tot.notas)return '<div class="notice">Nenhuma nota de venda lida do Bling neste período (Fiscal › DIFAL e GNRE).</div>';
+ const venda=new Map();for(const x of l){venda.set(x.o.platform,(venda.get(x.o.platform)||0)+x.o.gross)}
+ const media=d.tot.pct,linhaC=g=>{const dif=g.pct-media,mv=venda.get(g.k)||0;return [`<strong>${esc(g.k)}</strong>`,[g.notas.toLocaleString('pt-BR'),g.notas],[money(g.valor),g.valor],[money(g.difal+g.fcp),g.difal+g.fcp],[`<strong>${p1(g.pct/100)}</strong>`,g.pct],
+  [g.k==='Total'?'—':`<span class="${dif>0.05?'red':dif<-0.05?'green':''}">${dif>0?'+':''}${dif.toFixed(1).replace('.',',')} p.p.</span>`,dif],[mv&&g.k!=='Total'?`<span class="${dif>0.05?'red':dif<-0.05?'green':''}">${money(-mv*dif/100)}</span>`:'—',mv?-mv*dif/100:0]]};
+ const C=[...d.por.values()].sort((a,b)=>b.valor-a.valor),U=[...d.ufs.values()].filter(g=>g.difal+g.fcp>0).sort((a,b)=>b.difal+b.fcp-(a.difal+a.fcp));
+ return `<div class="notice"><strong>DIFAL + FCP: ${p1(media/100)} do vendido em notas</strong> (${d.tot.notas.toLocaleString('pt-BR')} notas de ${new Date(d.desde+'T12:00').toLocaleDateString('pt-BR')} a ${new Date(d.ate+'T12:00').toLocaleDateString('pt-BR')}, sem as canceladas). Cada canal paga um DIFAL diferente: quanto mais vende para fora do estado, maior.
+  A Formação de preço e a margem desta tela já usam o DIFAL de cada canal (com ${'≥'} 20 notas nos meses da apuração dos tributos${med!=null?`; a média ali é ${p1(med/100)}`:''}). "Na margem" é quanto o canal ganha (verde) ou perde (vermelho) de margem frente à média, sobre o que vendeu no período.</div>`
+  +tabela(['Plataforma','Notas','Vendido (notas)','DIFAL + FCP','% da venda','Frente à média','Na margem'],[{k:'Total',...d.tot},...C].map(linhaC))
+  +`<h3 style="margin:18px 0 6px">Por UF de destino</h3>`+tabela(['UF','Notas','Vendido (notas)','DIFAL + FCP','% da venda','Frente à média','Na margem'],U.map(g=>{const r=linhaC(g);r[6]='—';return r}))}
+const ABAS=[['anuncios','Por anúncio'],['produtos','Por produto'],['canais','Por canal'],['difal','DIFAL por canal'],['pedidos','Pedidos com prejuízo'],['tarifas','Tarifas fora do padrão'],['mudou','O que mudou (Raio-X)']];
 function barraTopo(canais){const mud=ui.aba==='mudou';
  return `<div class="crmbar mgbarra">${mud?'':`<div class="segtabs">${[['mes',window.Periodo?.ativo?.('margem')?'Período do topo':'Mês da nota'],[30,'Últimos 30 dias'],[90,'90 dias']].map(([k,t])=>`<button class="${String(ui.periodo)===String(k)?'active':''}" data-mg-per="${k}">${t}</button>`).join('')}</div>`}
   <div class="segtabs">${ABAS.map(([k,t])=>`<button class="${ui.aba===k?'active':''}" data-mg-aba="${k}">${t}</button>`).join('')}</div>
@@ -201,7 +221,7 @@ function rankingProdutos(){const {peds}=calcular(),m=new Map();for(const x of pe
 /** Lucro de contribuição e margem por produto (SKU, ou título sem SKU) de uma lista QUALQUER de pedidos — a mesma conta
  *  do ranking acima, sem depender do período desta tela (usada nos Mais vendidos). Pedidos sem tarifa da API ou com item
  *  sem custo ficam fora da conta; `semBase` diz quantas unidades do produto ficaram fora. */
-function margemPorProduto(orders){const custo=mapaCusto(),{r:aliq}=aliqTributos(),m=new Map(),g=k=>m.get(k)||(m.set(k,{venda:0,lucro:0,u:0,semBase:0}),m.get(k));
+function margemPorProduto(orders){const custo=mapaCusto(),{c:aliq}=aliqTributos(),m=new Map(),g=k=>m.get(k)||(m.set(k,{venda:0,lucro:0,u:0,semBase:0}),m.get(k));
  for(const o of orders||[]){const x=lucroPedido(o,custo,aliq);if(!x)continue;const its=o.items||[],tot=its.reduce((a,i)=>a+(Number(i.qty)||0)*(Number(i.price)||0),0)||1,ok=!x.semTarifa&&!x.falta;
   for(const i of its){const k=String(i.sku||i.title||'').trim(),q=Number(i.qty)||0,vb=q*(Number(i.price)||0),p=g(k);if(!ok){p.semBase+=q;continue}p.u+=q;p.venda+=vb;p.lucro+=x.lucro*vb/tot}}
  for(const p of m.values())p.margem=p.venda?p.lucro/p.venda:null;return m}
@@ -221,7 +241,7 @@ function diagCore(){const {peds,aliq,custoDe,semCusto,cancelados}=calcular(),ini
   prejuizo:{n:pj.length,valor:pj.reduce((s,a)=>s+a.perda,0),top:pj.slice(0,5)},abaixo,anuncios:A.length}}
 const diagnostico=per=>{const o=ui.periodo;if(per)ui.periodo=per;try{return diagCore()}finally{ui.periodo=o}};
 // Margem de contribuição de um mês (AAAA-MM), por canal ('' = empresa toda): só pedidos com custo de todos os itens.
-function porMes(mes){const custo=mapaCusto(),{r:aliq}=aliqTributos(),out={},S=c=>out[c]||(out[c]={venda:0,lucro:0,pedidos:0,semCusto:0});
+function porMes(mes){const custo=mapaCusto(),{c:aliq}=aliqTributos(),out={},S=c=>out[c]||(out[c]={venda:0,lucro:0,pedidos:0,semCusto:0});
  for(const o of db.orders||[]){if(!String(o.date||'').startsWith(mes))continue;const x=lucroPedido(o,custo,aliq);if(!x||x.semTarifa)continue;
   for(const c of ['',o.platform]){const s=S(c);if(x.falta){s.semCusto++;continue}s.venda+=Number(o.gross)||0;s.lucro+=x.lucro;s.pedidos++}}
  return out}
@@ -245,7 +265,7 @@ function efeitos(A,B,mapA,mapB){const VA=A.venda||1,VB=B.venda||1,mA=A.venda?A.l
   const eMix=(wB-wA)*(ma-mA),eMarg=wB*(mb-ma),contrib=(b?.lucro||0)/VB-(a?.lucro||0)/VA;mix+=eMix;marg+=eMarg;itens.push({k,a,b,wA,wB,ma:a?.venda?ma:null,mb:b?.venda?mb:null,eMix,eMarg,contrib})}
  return {mix,marg,itens:itens.sort((x,y)=>x.contrib-y.contrib)}}
 /** O que mudou na margem de A para B: fatores, canais e produtos (com o que piorou em cada um). */
-function raiox(mA,mB){const custo=mapaCusto(),{r:aliq}=aliqTributos(),A=acumulaMes(mA,custo,aliq),B=acumulaMes(mB,custo,aliq),a=A.T,b=B.T;
+function raiox(mA,mB){const custo=mapaCusto(),{c:aliq}=aliqTributos(),A=acumulaMes(mA,custo,aliq),B=acumulaMes(mB,custo,aliq),a=A.T,b=B.T;
  const fat=[['tarifa','Tarifa dos marketplaces','fee'],['frete','Frete pago pela loja','frete'],['custo','Custo dos produtos','cmv'],['tributos','Tributos sobre a venda','trib']].map(([id,t,k])=>({id,t,a:pc(a,k),b:pc(b,k),efeito:-(pc(b,k)-pc(a,k))}));
  const mA_=a.venda?a.lucro/a.venda:null,mB_=b.venda?b.lucro/b.venda:null,canais=efeitos(a,b,A.canais,B.canais),prods=efeitos(a,b,A.prods,B.prods);
  // O que mudou em cada produto que puxou a margem para baixo (por unidade).
@@ -256,9 +276,9 @@ function raiox(mA,mB){const custo=mapaCusto(),{r:aliq}=aliqTributos(),A=acumulaM
   if(fb>fa*(1+xf)&&fb-fa>xr)l.push(['frete',(fb/(fa||1)-1),`Frete por unidade subiu de ${money(fa)} para ${money(fb)}`]);
   return l.length?l.sort((x,y)=>Math.abs(y[1])-Math.abs(x[1])).map(x=>x[2]).join(' · '):'Mudança pequena em vários fatores'};
  for(const x of prods.itens)x.diag=diag(x);
- return {mA,mB,a,b,margemA:mA_,margemB:mB_,variacao:mA_!=null&&mB_!=null?mB_-mA_:null,fatores:fat,aliq,canais,produtos:prods,semCusto:{a:a.semCusto,b:b.semCusto}}}
+ return {mA,mB,a,b,margemA:mA_,margemB:mB_,variacao:mA_!=null&&mB_!=null?mB_-mA_:null,fatores:fat,aliq:aliqTributos().r,canais,produtos:prods,semCusto:{a:a.semCusto,b:b.semCusto}}}
 /** Margem e fatores mês a mês (tendência). */
-function tendencia(meses){const custo=mapaCusto(),{r:aliq}=aliqTributos();return meses.map(m=>{const t=acumulaMes(m,custo,aliq).T;return {mes:m,venda:t.venda,tarifa:pc(t,'fee'),frete:pc(t,'frete'),custo:pc(t,'cmv'),tributos:pc(t,'trib'),margem:t.venda?t.lucro/t.venda:null}})}
+function tendencia(meses){const custo=mapaCusto(),{c:aliq}=aliqTributos();return meses.map(m=>{const t=acumulaMes(m,custo,aliq).T;return {mes:m,venda:t.venda,tarifa:pc(t,'fee'),frete:pc(t,'frete'),custo:pc(t,'cmv'),tributos:pc(t,'trib'),margem:t.venda?t.lucro/t.venda:null}})}
 // Margem se o anúncio fosse vendido a outro preço: a conta das Regras de venda (window.Preco), a mesma da Formação de
 // preço. margem = margem líquida; min = Mínimo (líquida zero); eq = Piso; atual = no preço médio vendido em 30 dias.
 function simular(sku,preco,canal=PAR('precos.canal_reserva')){try{const P=window.Preco;sku=String(sku||'').trim();if(!P||!preco)return null;const k=P.canalDe(canal)||canal,L=P.conta(sku,k,preco);if(!L)return null;
@@ -267,10 +287,10 @@ function simular(sku,preco,canal=PAR('precos.canal_reserva')){try{const P=window
 // Tarifa, frete e tributos médios do período (sobre a venda), para quem ainda quer a média geral.
 function parametros(){try{const {peds,aliq}=calcular(),v=peds.reduce((x,p)=>x+p.o.gross,0);return v?{aliq,tarifa:peds.reduce((x,p)=>x+p.o.fee,0)/v,frete:peds.reduce((x,p)=>x+p.frete,0)/v}:null}catch{return null}}
 // Lucro de contribuição por canal e SKU num mês (chave "canal|sku"): base da tela Anúncios pagos.
-function lucroSkuCanal(mes){const custo=mapaCusto(),{r:aliq}=aliqTributos(),m=new Map();
+function lucroSkuCanal(mes){const custo=mapaCusto(),{c:aliq}=aliqTributos(),m=new Map();
  for(const o of db.orders||[]){if(!String(o.date||'').startsWith(mes))continue;const x=lucroPedido(o,custo,aliq);if(!x)continue;const its=o.items||[],tot=its.reduce((a,i)=>a+nn(i.qty)*nn(i.price),0);
   for(const i of its){const k=o.platform+'|'+String(i.sku||'').trim(),sh=tot?nn(i.qty)*nn(i.price)/tot:1/its.length,g=m.get(k)||{venda:0,lucro:0,u:0,semCusto:0,semTarifa:0,vendaMargem:0,nome:i.title||''};
    g.venda+=nn(o.gross)*sh;g.u+=nn(i.qty);if(x.semTarifa)g.semTarifa++;else if(x.falta)g.semCusto++;else{g.lucro+=x.lucro*sh;g.vendaMargem+=nn(o.gross)*sh}m.set(k,g)}}
  return m}
-window.Margem={realAnuncios,aba:k=>{if(ABAS.some(([x])=>x===k))ui.aba=k},periodo:()=>ui.periodo,anunciosDoPeriodo:()=>{const {peds,aliq,custoDe}=calcular();return anuncios(peds,aliq,custoDe)},/** Lucro de contribuição de cada pedido desde `ini` (só os que entram na margem: tarifa da API e custo de todos os itens). */pedidos:ini=>{const custo=mapaCusto(),{r:aliq}=aliqTributos(),out=[];for(const o of db.orders){if(o.date<ini)continue;const x=lucroPedido(o,custo,aliq);if(x&&!x.semTarifa&&!x.falta)out.push({o,...x})}return out},lucroSkuCanal,parametros,partes,diagnostico,mes:porMes,simular,raiox,tendencia,produto:produtoDesempenho,ranking:rankingProdutos,porProduto:margemPorProduto,avisos:()=>{try{const {peds,aliq,custoDe}=calcular();const n=anuncios(peds,aliq,custoDe).filter(a=>a.st==='prejuizo'&&a.u>=PAR('margem.min_unidades')).length;return n?[['bad','radar',n+' anúncio(s) vendendo com prejuízo','Veja o Mínimo por canal em Preços e margem › Margem real','margem']]:[]}catch{return []}},resumo:()=>{const {peds}=calcular();const neg=peds.filter(x=>x.lucro<0);return {pedidos:peds.length,prejuizo:neg.length,perda:neg.reduce((s,x)=>s+x.lucro,0),venda:peds.reduce((s,x)=>s+x.o.gross,0),lucro:peds.reduce((s,x)=>s+x.lucro,0)}}};
+window.Margem={realAnuncios,aba:k=>{if(ABAS.some(([x])=>x===k))ui.aba=k},periodo:()=>ui.periodo,anunciosDoPeriodo:()=>{const {peds,aliq,custoDe}=calcular();return anuncios(peds,aliq,custoDe)},/** Lucro de contribuição de cada pedido desde `ini` (só os que entram na margem: tarifa da API e custo de todos os itens). */pedidos:ini=>{const custo=mapaCusto(),{c:aliq}=aliqTributos(),out=[];for(const o of db.orders){if(o.date<ini)continue;const x=lucroPedido(o,custo,aliq);if(x&&!x.semTarifa&&!x.falta)out.push({o,...x})}return out},lucroSkuCanal,parametros,partes,diagnostico,mes:porMes,simular,raiox,tendencia,produto:produtoDesempenho,ranking:rankingProdutos,porProduto:margemPorProduto,avisos:()=>{try{const {peds,aliq,custoDe}=calcular();const n=anuncios(peds,aliq,custoDe).filter(a=>a.st==='prejuizo'&&a.u>=PAR('margem.min_unidades')).length;return n?[['bad','radar',n+' anúncio(s) vendendo com prejuízo','Veja o Mínimo por canal em Preços e margem › Margem real','margem']]:[]}catch{return []}},resumo:()=>{const {peds}=calcular();const neg=peds.filter(x=>x.lucro<0);return {pedidos:peds.length,prejuizo:neg.length,perda:neg.reduce((s,x)=>s+x.lucro,0),venda:peds.reduce((s,x)=>s+x.o.gross,0),lucro:peds.reduce((s,x)=>s+x.lucro,0)}}};
 })();

@@ -16,8 +16,8 @@ const pctf=n=>(Number.isFinite(n)?n:0).toLocaleString('pt-BR',{maximumFractionDi
 const n2=v=>Number(v)||0;
 const monthLabel=m=>new Date(m+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'short',year:'2-digit'});
 const tabs=(id,cur,list)=>`<div class="segtabs" role="tablist">${list.map(([k,l])=>`<button role="tab" class="${cur===k?'active':''}" data-g-tab="${id}:${k}">${l}</button>`).join('')}</div>`;
-const ui={cont:'resultado',prec:'tabela',mapFilter:'pendentes',search:'',detalhe:false,modo:'gerencial'};
-window.Reiniciar?.registrar(ui,['cont','prec','mapFilter','search','detalhe','modo']); // estado de tela: volta ao original ao clicar no menu
+const ui={cont:'resultado',prec:'tabela',mapFilter:'pendentes',search:'',detalhe:false,modo:'gerencial',vis:'valores',ajustes:false,classif:false,anexo:'dre'};
+window.Reiniciar?.registrar(ui,['cont','prec','mapFilter','search','detalhe','modo','vis','ajustes','classif','anexo']); // estado de tela: volta ao original ao clicar no menu
 function ensure(){db.accLines=db.accLines||[];db.accMap=db.accMap||{};db.accDocs=db.accDocs||[];db.products=db.products||[];db.scenarios=db.scenarios||[];db.pricing=db.pricing||defaultsPricing()}
 
 // ═════════════════════════ CONTABILIDADE E RESULTADO ═════════════════════════
@@ -98,35 +98,81 @@ const custoMap=()=>new Map(db.products.map(p=>[normalized(p.id),{custo:n2(p.cust
 const mesesContabeis=()=>[...new Set(db.accLines.map(l=>l.month))].filter(m=>m>='2000').sort();
 
 // Razão (web/razao.js): a importação com ajuste e validação do arquivo do escritório e a consulta lançamento a lançamento.
-function contabilView(){ensure();return `${tabs('cont',ui.cont,[['resultado','Resultado'],['visoes','Visões e indicadores'],['documentos','Documentos do mês'],['razao','Razão'],['plano','Contas → DRE']])}${ui.cont==='documentos'?docsView():ui.cont==='razao'?(window.Razao?Razao.view(month):''):ui.cont==='plano'?planoView():ui.cont==='visoes'?visoesView():resultadoView()}`}
+// Três abas (17/12/2026): Resultado (a DRE com indicadores e gráficos; antes repetidos em "Visões e indicadores"),
+// Competência (o único lugar para importar e anexar os arquivos do escritório, com a conferência do mês e a
+// classificação das contas novas; antes "Documentos do mês" e "Contas → DRE") e Razão (só consulta, web/razao.js).
+// As chaves antigas (visoes, documentos, plano) continuam abrindo a aba nova certa.
+const ABAS_CONT=[['resultado','Resultado'],['competencia','Competência'],['razao','Razão']],ABA_ANTIGA={visoes:'resultado',documentos:'competencia',plano:'competencia'};
+function abaCont(){if(ui.cont==='plano')ui.classif=true;const a=ABA_ANTIGA[ui.cont]||ui.cont;return ui.cont=ABAS_CONT.some(([k])=>k===a)?a:'resultado'}
+function contabilView(){ensure();const a=abaCont(),s=situacaoMes(month),[tom,txt]=rotSit(s);
+ const rot=k=>k==='competencia'&&s.arquivos&&s.pend?`Competência <span class="badge ${tom}">${txt}</span>`:ABAS_CONT.find(([x])=>x===k)[1];
+ return `${tabs('cont',a,ABAS_CONT.map(([k])=>[k,rot(k)]))}${a==='competencia'?competenciaView(s):a==='razao'?(window.Razao?Razao.view(month):''):resultadoView()}`}
 const fmtN=x=>x<0?'('+money(-x).replace('R$','').trim()+')':money(x).replace('R$','').trim();
-const serie=(n=12)=>[...new Set([...mesesContabeis(),month])].sort().filter(m=>m<=month).slice(-n).map(m=>{const c=dreMes(m);return [m,c.fonte?c:dreOperacao(m)]});
-// Visões e indicadores: os meses com balancete até a competência do topo e, depois do último balancete, os meses que o
-// escritório ainda não fechou (com venda) e o próprio mês escolhido, pela DRE estimada pela operação (a mesma da aba
-// Resultado), marcados como estimados. Antes só entravam os meses com balancete: escolher um mês recente repetia o último
-// balancete e os números não mudavam (caso do dono, 18/11/2026).
+// Série da aba Resultado: os meses com balancete até a competência do topo e, depois do último balancete, os meses que o
+// escritório ainda não fechou (com venda) e o próprio mês escolhido, pela DRE estimada pela operação, marcados como
+// estimados. Antes só entravam os meses com balancete: escolher um mês recente repetia o último balancete e os números
+// não mudavam (caso do dono, 18/11/2026).
 function serieVisoes(n=12){const cont=mesesContabeis().filter(m=>m<=month),ult=cont.at(-1)||'',recentes=new Set();
  for(const o of db.orders){const m=String(o.date||'').slice(0,7);if(m>ult&&m<=month)recentes.add(m)}
  return [...new Set([...cont,month,...recentes])].sort().slice(-n).map(m=>{const c=dreMes(m);return [m,c.fonte?c:dreOperacao(m)]})}
 
-function resultadoView(){const cont=dreMes(month),usaCont=!!cont.fonte,d=usaCont?cont:dreOperacao(month),v=d.v,rb=v.receita||1;
- const series=serie(12),acum={};for(const [,x] of series)if(x.fonte&&x.fonte!=='operação')for(const [k] of DRE)acum[k]=round((acum[k]||0)+(x.v[k]||0));
+// Valor em R$ curto para os indicadores (o valor exato fica no title).
+const compacto=x=>{const a=Math.abs(x),s=x<0?'-':'',f=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:1});return a>=1e6?`${s}R$ ${f(a/1e6)} mi`:a>=1e4?`${s}R$ ${f(a/1e3)} mil`:money(x)};
+// Custos fixos (pessoal, administrativas, depreciação e aluguel) e ponto de equilíbrio (fixos ÷ margem de contribuição).
+function estrutura(x){const v=x.v,rb=v.receita||1,alug=Math.max(0,-(x.det?.comerciais||[]).filter(c=>/alugu/.test(normalized(c.descricao))).reduce((a,c)=>a+c.valor,0));
+ const fixos=-(v.trabalhistas+v.administrativas+(v.depreciacao||0))+alug,mc=(v['=mb']+v.comerciais+alug)/rb;return {fixos,pe:mc>0?fixos/mc:null}}
+// Minilinha dos meses da série num indicador: a linha discreta, o mês escolhido destacado e o valor de cada mês ao passar o mouse.
+function spark(s,f,fmt,nome){const p=s.map(([m,x],i)=>({i,m,y:f(x),est:x.fonte==='operação'})).filter(q=>Number.isFinite(q.y));if(p.length<2)return '';
+ const W=120,H=32,ys=p.map(q=>q.y),mx=Math.max(...ys),mn=Math.min(...ys),X=i=>3+i*(W-6)/Math.max(1,s.length-1),Y=y=>mx===mn?H/2:H-4-(y-mn)/(mx-mn)*(H-8),u=p.at(-1);
+ const pts=p.map(q=>`${X(q.i).toFixed(1)},${Y(q.y).toFixed(1)}`).join(' ');
+ return `<svg class="kspark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(nome)} nos últimos ${p.length} meses"><path d="M${X(p[0].i).toFixed(1)},${H} L${pts.replace(/ /g,' L')} L${X(u.i).toFixed(1)},${H} Z" fill="var(--accent)" opacity=".08"/><polyline points="${pts}" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(u.i).toFixed(1)}" cy="${Y(u.y).toFixed(1)}" r="3" fill="var(--accent)" stroke="var(--panel)" stroke-width="1.5"/>${p.map(q=>`<circle cx="${X(q.i).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="7" fill="transparent"><title>${monthLabel(q.m)}${q.est?' (estimada)':''}: ${fmt(q.y)}</title></circle>`).join('')}</svg>`}
+
+// Resultado (Resultado + Visões e indicadores numa tela só), na série acima. A tabela mostra valores, % da receita
+// (análise vertical) ou a variação sobre o mês anterior (análise horizontal).
+function resultadoView(){const s=serieVisoes(12),[,d]=s[s.length-1],usaCont=d.fonte!=='operação',cont=d,v=d.v,rb=v.receita||1,ant=s.length>1?s[s.length-2][1]:null;
+ const estM=x=>x.fonte==='operação',rot=([m,x])=>monthLabel(m)+(estM(x)?' (estimada)':''),modoT=['av','ah'].includes(ui.vis)?ui.vis:'valores';
+ const acum={};for(const [,x] of s)if(!estM(x))for(const [k] of DRE)acum[k]=round((acum[k]||0)+(x.v[k]||0));
  // % RB da coluna ao lado (Acumulado contábil); sem meses contábeis, sobre o mês do cabeçalho.
  const pb=acum.receita?acum:v,pbRb=pb.receita||1;
- const kp=(l,val,cap,tone='')=>`<div class="card metric"><div class="label">${l}${icon('chart')}</div><div class="value ${tone}">${val}</div><small>${cap}</small></div>`;
  const cell=x=>`<td class="num ${x<0?'red':''}">${Math.abs(x)<0.005?'<span class="caption">–</span>':fmtN(x)}</td>`;
- const contasDe=k=>{const m=new Map();for(const [,x] of series)for(const c of x.det?.[k]||[])m.set(c.conta+'|'+c.descricao,[c.conta,c.descricao]);return [...m.values()]};
+ const celula=(val,x,prev)=>{if(modoT==='av')return `<td class="num caption">${x.v.receita?pctf(val/x.v.receita*100):'–'}</td>`;
+  if(modoT==='ah')return prev==null||Math.abs(prev)<0.005?'<td class="num caption">–</td>':(p=>`<td class="num ${p<0?'red':''}">${pctf(p)}</td>`)((val-prev)/Math.abs(prev)*100);return cell(val)};
+ const contasDe=k=>{const m=new Map();for(const [,x] of s)for(const c of x.det?.[k]||[])m.set(c.conta+'|'+c.descricao,[c.conta,c.descricao]);return [...m.values()]};
  const valorConta=(x,k,conta,desc)=>(x.det?.[k]||[]).filter(c=>c.conta===conta&&c.descricao===desc).reduce((a,c)=>a+c.valor,0);
- const linhas=DRE.flatMap(([k,l,t])=>{const row=`<tr class="${t==='total'?'total':'grupo'}"><td>${l}</td>${series.map(([,x])=>cell(x.v[k]||0)).join('')}<td class="num">${fmtN(acum[k]||0)}</td><td class="num caption">${pctf((pb[k]||0)/pbRb*100)}</td></tr>`;
-  if(t==='total'||!ui.detalhe)return [row];return [row,...contasDe(k).map(([conta,desc])=>`<tr class="conta"><td>${esc(desc.trim())} <span class="caption">${conta==='ajuste'?'':esc(conta)}</span></td>${series.map(([,x])=>cell(valorConta(x,k,conta,desc))).join('')}<td class="num">${fmtN(round(series.filter(([,x])=>x.fonte!=='operação').reduce((a,[,x])=>a+valorConta(x,k,conta,desc),0)))}</td><td class="num caption">${acum.receita?pctf(series.filter(([,x])=>x.fonte!=='operação').reduce((a,[,x])=>a+valorConta(x,k,conta,desc),0)/pbRb*100):''}</td></tr>`)]});
+ const linhaDe=(val)=>s.map(([,x],i)=>celula(val(x),x,i?val(s[i-1][1]):null)).join('');
+ const linhas=DRE.flatMap(([k,l,t])=>{const row=`<tr class="${t==='total'?'total':'grupo'}"><td>${l}</td>${linhaDe(x=>x.v[k]||0)}<td class="num">${fmtN(acum[k]||0)}</td><td class="num caption">${pctf((pb[k]||0)/pbRb*100)}</td></tr>`;
+  if(t==='total'||!ui.detalhe)return [row];return [row,...contasDe(k).map(([conta,desc])=>{const ac=round(s.filter(([,x])=>!estM(x)).reduce((a,[,x])=>a+valorConta(x,k,conta,desc),0));
+   return `<tr class="conta"><td>${esc(desc.trim())} <span class="caption">${conta==='ajuste'?'':esc(conta)}</span></td>${linhaDe(x=>valorConta(x,k,conta,desc))}<td class="num">${fmtN(ac)}</td><td class="num caption">${acum.receita?pctf(ac/pbRb*100):''}</td></tr>`})]});
  const g=G(),exc=Object.keys(g.excluir).filter(k=>g.excluir[k]);
- return `<div class="row wrap" style="justify-content:space-between;margin-bottom:14px">${tabs('modo',ui.modo,[['contabil','DRE contábil'],['gerencial','DRE gerencial']])}<span class="caption">${ui.modo==='gerencial'?`Gerencial: ${exc.length} conta(s) excluída(s) e ${g.ajustes.length} ajuste(s) — edite abaixo.`:'Contábil: exatamente o balancete do escritório.'}</span></div>
- <div class="notice">${usaCont?`<strong>Fonte: contabilidade (${cont.fonte}) de ${monthLabel(month)}.</strong> Movimento do mês de cada conta (crédito − débito), na estrutura da DRE gerencial do Excel. ${cont.pend?`${cont.pend} contas ainda sem classificação confirmada — veja <button class="quiet small" data-g-tab="cont:plano">Contas → DRE</button>.`:'Todas as contas classificadas.'}`:`<strong>Sem contabilidade importada para ${monthLabel(month)}: DRE estimada pela operação, para acompanhar (não para fechar).</strong> Receita, tarifas e CMV dos pedidos (${pctf(d.cobertura)} dos itens com custo); tributos ${d.est?.nomeRef?`pela alíquota efetiva de ${esc(d.est.nomeRef)}`:'pela premissa de Preços'}; ${d.est?.lancadas?.length?`despesas lançadas no mês em ${d.est.lancadas.map(k=>LNAME[k].replace(/^\(.\)\s*/,'').toLowerCase()).join(', ')}`:'nenhuma despesa lançada no mês ainda'}${d.est?.medias?.length?` e, onde ainda não há lançamento, a média dos meses fechados${d.est.fr<1?` proporcional aos ${d.est.dias} de ${d.est.dm} dias já passados`:''}`:''}. Use <button class="quiet small" data-g="toggle-detalhe">Mostrar contas</button> para ver de onde vem cada valor.`}</div>
- <div class="grid metrics">${kp('Receita bruta',money(v.receita),usaCont?'Contábil':'Pedidos do mês · estimativa')}${kp('Margem bruta',pctf(v['=mb']/rb*100),money(v['=mb']),v['=mb']<0?'red':'green')}${kp('EBITDA',money(v['=ebitda']),pctf(v['=ebitda']/rb*100)+' da receita bruta',v['=ebitda']<0?'red':'green')}${kp('Lucro líquido',money(v['=ll']),pctf(v['=ll']/rb*100)+' da receita bruta'+(usaCont?'':' · estimado'),v['=ll']<0?'red':'green')}</div>
- <div class="tablebox" style="margin-bottom:22px"><div class="tabletop"><h2>DRE ${ui.modo==='gerencial'?'gerencial':'contábil'} do e-commerce</h2><div class="row wrap"><button class="small ${ui.detalhe?'primary':''}" data-g="toggle-detalhe">${ui.detalhe?'Ocultar contas':'Mostrar contas'}</button><button class="small" data-g="export-dre">${icon('download')} Exportar</button></div></div><div class="tablewrap"><table class="dre"><thead><tr><th>Linha</th>${series.map(([m,x])=>`<th class="num ${m===month?'purple':''}">${monthLabel(m)}${x.fonte==='operação'?`<br><span class="caption">estimada${x.est?.fr>0&&x.est.fr<1?` · parcial (${x.est.dias}/${x.est.dm} dias)`:''}</span>`:''}</th>`).join('')}<th class="num">Acumulado<br><span class="caption">contábil</span></th><th class="num">% RB<br><span class="caption">${acum.receita?'do acumulado':monthLabel(month)}</span></th></tr></thead><tbody>${linhas.join('')}</tbody></table></div></div>
- ${ui.modo==='gerencial'?ajustesView():''}
+ // Indicadores do mês: valor, variação sobre o mês anterior da série (seta e sinal, cor pelo que é bom) e a linha dos
+ // meses da série (a tendência que antes ficava no gráfico "Margens mês a mês").
+ const fx=x=>estrutura(x),pctRb=k=>x=>x.v.receita?x.v[k]/x.v.receita*100:NaN,absRb=k=>x=>x.v.receita?Math.abs(x.v[k])/x.v.receita*100:NaN;
+ const {fixos,pe}=fx(d),antM=s.length>1?new Date(s[s.length-2][0]+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'short'}):'';
+ const despesas=['cmv','impostos','comerciais','trabalhistas','administrativas','outras'].map(k=>[LNAME[k].replace(/^\(.\)\s*/,''),-v[k]]).filter(([,val])=>val>0);
+ const kt=[
+  ['Receita bruta',x=>x.v.receita,'%',true,compacto,usaCont?'Contábil':'Estimativa pelos pedidos'],
+  ['Margem bruta',pctRb('=mb'),'pp',true,pctf,money(v['=mb'])],
+  ['EBITDA',x=>x.v['=ebitda'],'pp',true,compacto,pctf(v['=ebitda']/rb*100)+' da receita',pctRb('=ebitda')],
+  ['Lucro líquido',x=>x.v['=ll'],'pp',true,compacto,pctf(v['=ll']/rb*100)+' da receita'+(usaCont?'':' · estimado'),pctRb('=ll')],
+  ['Ponto de equilíbrio',x=>fx(x).pe??NaN,'%',false,compacto,'Receita mínima no mês'],
+  ['Custos fixos',x=>fx(x).fixos,'%',false,compacto,'Pessoal, adm., aluguel'],
+  ['CMV · % da receita',absRb('cmv'),'pp',false,pctf,money(Math.abs(v.cmv))],
+  ['Tributos s/ vendas',absRb('impostos'),'pp',false,pctf,money(Math.abs(v.impostos))+' · % da receita']];
+ const tiles=kt.map(([l,f,tipo,sobeBom,fmt,sub,fVar],n)=>{const val=f(d),g=fVar||f,a=ant?g(ant):NaN,b=g(d);
+  const dif=!ant||!Number.isFinite(a)||!Number.isFinite(b)?null:tipo==='pp'?b-a:a?(b-a)/Math.abs(a)*100:null;
+  const tom=dif==null||Math.abs(dif)<0.05?'':(dif>0)===sobeBom?'ok':'bad',txt=dif==null?'':`${tom?(dif>0?'▲':'▼'):'='} ${pctf(tom?Math.abs(dif):0)}${tipo==='pp'?' p.p.':''}`;
+  const neg=(l==='EBITDA'||l==='Lucro líquido'||l==='Margem bruta')&&val<0;
+  return `<div class="ktile"><div class="klabel">${l}</div><div class="kvalue ${neg?'red':''}" title="${Number.isFinite(val)?(fmt===pctf?pctf(val):money(val)):'—'}">${Number.isFinite(val)?fmt(val):'—'}</div><div class="ksub">${sub}</div>
+  <div class="kdelta">${txt?`<span class="badge ${tom}">${txt}</span><span>vs ${antM}</span>`:'<span>sem mês anterior</span>'}</div>${spark(s,f,fmt===pctf?pctf:money,l)}</div>`}).join('');
+ const outrosEst=s.filter(([m,x])=>m!==month&&estM(x)).map(([m])=>monthLabel(m));
+ return `<div class="row wrap" style="justify-content:space-between;margin-bottom:14px">${tabs('modo',ui.modo,[['contabil','DRE contábil'],['gerencial','DRE gerencial']])}<span class="caption">${ui.modo==='gerencial'?`Gerencial: ${exc.length} conta(s) excluída(s) e ${g.ajustes.length} ajuste(s). <button class="quiet small" data-g="toggle-ajustes">${ui.ajustes?'Fechar os ajustes':'Editar os ajustes'}</button>`:'Contábil: exatamente o balancete do escritório.'}</span></div>
+ ${ui.modo==='gerencial'&&ui.ajustes?ajustesView():''}
+ <div class="notice">${usaCont?`<strong>Fonte: contabilidade (${cont.fonte}) de ${monthLabel(month)}.</strong> Movimento do mês de cada conta (crédito − débito), na estrutura da DRE gerencial do Excel. ${cont.pend?`${cont.pend} contas ainda sem classificação confirmada — confira em <button class="quiet small" data-g-tab="cont:competencia">Competência</button>.`:'Todas as contas classificadas.'}`:`<strong>Sem contabilidade importada para ${monthLabel(month)}: DRE estimada pela operação, para acompanhar (não para fechar).</strong> Receita, tarifas e CMV dos pedidos (${pctf(d.cobertura)} dos itens com custo); tributos ${d.est?.nomeRef?`pela alíquota efetiva de ${esc(d.est.nomeRef)}`:'pela premissa de Preços'}; ${d.est?.lancadas?.length?`despesas lançadas no mês em ${d.est.lancadas.map(k=>LNAME[k].replace(/^\(.\)\s*/,'').toLowerCase()).join(', ')}`:'nenhuma despesa lançada no mês ainda'}${d.est?.medias?.length?` e, onde ainda não há lançamento, a média dos meses fechados${d.est.fr<1?` proporcional aos ${d.est.dias} de ${d.est.dm} dias já passados`:''}`:''}. Use <button class="quiet small" data-g="toggle-detalhe">Mostrar contas</button> para ver de onde vem cada valor. Os arquivos do escritório entram em <button class="quiet small" data-g-tab="cont:competencia">Competência</button>.`}${outrosEst.length?`<br>Sem balancete de ${outrosEst.join(', ')}: esses meses saem da DRE estimada pela operação, marcados "estimada" — para acompanhar, não para fechar. Quando o balancete chegar, os números se ajustam sozinhos.`:''}</div>
+ <div class="kpis" role="group" aria-label="Indicadores de ${monthLabel(month)}">${tiles}</div>
+ <div class="tablebox" style="margin-bottom:22px"><div class="tabletop"><div><h2>DRE ${ui.modo==='gerencial'?'gerencial':'contábil'} do e-commerce</h2><p class="caption">${modoT==='av'?'Cada mês em % da sua receita bruta (análise vertical).':modoT==='ah'?'Variação de cada mês sobre o mês anterior (análise horizontal).':'Movimento do mês, em R$.'}</p></div><div class="row wrap">${tabs('vis',modoT,[['valores','Valores'],['av','% da receita'],['ah','Variação']])}<button class="small ${ui.detalhe?'primary':''}" data-g="toggle-detalhe">${ui.detalhe?'Ocultar contas':'Mostrar contas'}</button><button class="small" data-g="export-dre">${icon('download')} Exportar</button></div></div><div class="tablewrap"><table class="dre"><thead><tr><th>Linha</th>${s.map(([m,x])=>`<th class="num ${m===month?'purple':''}">${monthLabel(m)}${estM(x)?`<br><span class="caption">estimada${x.est?.fr>0&&x.est.fr<1?` · parcial (${x.est.dias}/${x.est.dm} dias)`:''}</span>`:''}</th>`).join('')}<th class="num">Acumulado<br><span class="caption">contábil</span></th><th class="num">% RB<br><span class="caption">${acum.receita?'do acumulado':monthLabel(month)}</span></th></tr></thead><tbody>${linhas.join('')}</tbody></table></div></div>
  <div class="grid charts"><div class="card"><div class="cardhead"><h2>Cascata de ${monthLabel(month)}</h2>${icon('chart')}</div>${cascata(v)}</div>
- <div class="card"><div class="cardhead"><h2>Contabilidade × operação</h2>${icon('link')}</div>${confronto(cont,usaCont)}</div></div>`}
+ <div class="card"><div class="cardhead"><h2>Para onde vai cada R$ 100 vendidos · ${rot(s[s.length-1])}</h2></div><div class="hbars">${despesas.map(([l,val])=>`<div class="hbar"><span class="hbarlabel">${l}</span><strong>R$ ${(val/rb*100).toFixed(2).replace('.',',')}</strong><div class="bar"><i style="width:${Math.min(100,val/rb*100)}%;background:var(--accent)"></i></div></div>`).join('')}<div class="hbar"><span class="hbarlabel"><strong>Sobra (lucro líquido)</strong></span><strong class="${v['=ll']<0?'red':'green'}">R$ ${(v['=ll']/rb*100).toFixed(2).replace('.',',')}</strong><div class="bar"><i style="width:${Math.max(0,v['=ll']/rb*100)}%;background:var(--green)"></i></div></div></div></div></div>`}
+
 
 function confronto(cont,usaCont){const ops=db.orders.filter(o=>o.date.startsWith(month)),nfs=round(ops.reduce((a,o)=>a+o.gross,0)),tarOp=round(ops.reduce((a,o)=>a+(o.feeSource&&o.feeSource!=='Bling'?o.fee:0),0)),rec=round(db.receipts.filter(r=>r.date.startsWith(month)).reduce((a,r)=>a+r.amount,0));
  return `${[['Receita contábil',usaCont?cont.v.receita:null,'NFs no Bling',nfs],['Despesas c/ e-commerce (contábil)',usaCont?-(cont.tarifas):null,'Tarifas das plataformas',tarOp]].map(([a,av,b,bv])=>`<div class="listline"><span>${a}</span><strong>${av==null?'—':money(av)}</strong></div><div class="listline"><span>${b}</span><strong>${money(bv)}</strong></div>${av!=null?`<div class="listline"><span>Diferença</span><strong class="${Math.abs(av-bv)>1?'gold':'green'}">${money(av-bv)}</strong></div>`:''}`).join('<div style="height:8px"></div>')}
@@ -147,36 +193,68 @@ function ajustesView(){const g=G(),{contas}=movimentos(month),opts=LINHAS.filter
  <label for="ajDesc">Descrição</label><input id="ajDesc" style="width:100%" placeholder="Ex.: rateio de despesas da matriz">
  <div class="row" style="margin-top:12px"><button class="primary small" data-g="aj-add">${icon('check')} Incluir ajuste</button><button class="small" data-g="aj-copy">Repetir ajustes do mês anterior</button></div></div></div>`}
 
-// Visões e indicadores: análise vertical e horizontal, margens no tempo, composição das despesas e ponto de equilíbrio.
-function visoesView(){if(!mesesContabeis().some(m=>m<=month))return `<div class="empty">Importe os balancetes para ver as visões.</div>`;const s=serieVisoes(12),estM=m=>s.find(([k])=>k===m)?.[1]?.fonte==='operação',rot=m=>monthLabel(m)+(estM(m)?' (estimada)':'');
- const [mAtual,x]=s[s.length-1],ant=s.length>1?s[s.length-2][1]:null,v=x.v,rb=v.receita||1;
- const ind=[['Margem bruta','=mb'],['EBITDA','=ebitda'],['Lucro líquido','=ll'],['CMV','cmv'],['Despesas comerciais','comerciais'],['Tributos s/ vendas','impostos']];
- const lin=(k,cor)=>{const pts=s.map(([,y],i)=>[i,(y.v.receita?y.v[k]/y.v.receita*100:0)]);return pts};
- const W=560,H=190,all=ind.slice(0,3).flatMap(([,k])=>lin(k).map(p=>p[1])),mx=Math.max(10,...all),mn=Math.min(0,...all),px=i=>30+i*((W-50)/Math.max(1,s.length-1)),py=p=>H-20-((p-mn)/(mx-mn))*(H-40);
- const cores=['var(--accent)','var(--green)','var(--gold)'];
- const grafico=`<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Margens em % da receita bruta por mês"><line x1="30" x2="${W-20}" y1="${py(0)}" y2="${py(0)}" stroke="var(--line)"/>${ind.slice(0,3).map(([l,k],j)=>`<polyline fill="none" stroke="${cores[j]}" stroke-width="2.5" points="${lin(k).map(([i,p])=>px(i)+','+py(p)).join(' ')}"/>${lin(k).map(([i,p])=>`<circle cx="${px(i)}" cy="${py(p)}" r="3" fill="${cores[j]}"><title>${l} · ${rot(s[i][0])}: ${pctf(p)}</title></circle>`).join('')}`).join('')}${s.map(([m],i)=>`<text x="${px(i)}" y="${H-4}" text-anchor="middle">${monthLabel(m)}${estM(m)?'*':''}</text>`).join('')}</svg><div class="legend">${ind.slice(0,3).map(([l],j)=>`<span><i style="background:${cores[j]}"></i>${l}</span>`).join('')}</div>`;
- const fixos=-(v.trabalhistas+v.administrativas+(v.depreciacao||0))+Math.max(0,-(x.det.comerciais||[]).filter(c=>/alugu/.test(normalized(c.descricao))).reduce((a,c)=>a+c.valor,0));
- const mcPct=(v['=mb']+v.comerciais+Math.max(0,-(x.det.comerciais||[]).filter(c=>/alugu/.test(normalized(c.descricao))).reduce((a,c)=>a+c.valor,0)))/rb;
- const pe=mcPct>0?fixos/mcPct:null;
- const despesas=['cmv','impostos','comerciais','trabalhistas','administrativas','outras'].map(k=>[LNAME[k].replace(/^\(.\)\s*/,''),-v[k]]).filter(([,val])=>val>0);
- return `${s.some(([m])=>estM(m))?`<div class="notice">Sem balancete de ${s.filter(([m])=>estM(m)).map(([m])=>monthLabel(m)).join(', ')}: ${estM(mAtual)?'o mês escolhido e ':''}os meses marcados "estimada" (* no gráfico) saem da DRE estimada pela operação, como na aba Resultado — para acompanhar, não para fechar. Quando o balancete chegar, os números se ajustam sozinhos.</div>`:''}<div class="grid metrics">${ind.map(([l,k])=>{const p=v[k]/rb*100,pa=ant&&ant.v.receita?ant.v[k]/ant.v.receita*100:null;return `<div class="card metric"><div class="label">${l} · % da receita</div><div class="value ${p<0&&k.startsWith('=')?'red':''}">${pctf(p)}</div><small>${pa==null?rot(mAtual):`${p-pa>=0?'▲':'▼'} ${pctf(Math.abs(p-pa))} p.p. vs mês anterior`}</small></div>`}).join('')}${pe?`<div class="card metric"><div class="label">Ponto de equilíbrio</div><div class="value">${money(pe)}</div><small>Receita bruta mínima com a estrutura de ${monthLabel(mAtual)}</small></div>`:''}<div class="card metric"><div class="label">Custos fixos do mês</div><div class="value">${money(fixos)}</div><small>Pessoal, administrativas, aluguel e depreciação</small></div></div>
- <div class="grid charts"><div class="card"><div class="cardhead"><h2>Margens mês a mês</h2>${icon('chart')}</div>${grafico}</div><div class="card"><div class="cardhead"><h2>Para onde vai cada R$ 100 vendidos · ${rot(mAtual)}</h2></div>${despesas.map(([l,val])=>`<div class="hbar"><span class="hbarlabel">${l}</span><strong>R$ ${(val/rb*100).toFixed(2).replace('.',',')}</strong><div class="bar"><i style="width:${Math.min(100,val/rb*100)}%;background:var(--accent)"></i></div></div>`).join('')}<div class="hbar"><span class="hbarlabel"><strong>Sobra (lucro líquido)</strong></span><strong class="${v['=ll']<0?'red':'green'}">R$ ${(v['=ll']/rb*100).toFixed(2).replace('.',',')}</strong><div class="bar"><i style="width:${Math.max(0,v['=ll']/rb*100)}%;background:var(--green)"></i></div></div></div></div>
- <div class="tablebox"><div class="tabletop"><h2>Análise vertical e horizontal</h2><span class="caption">AV = % da receita bruta · AH = variação vs mês anterior</span></div><div class="tablewrap"><table class="dre"><thead><tr><th>Linha</th>${s.map(([m])=>`<th class="num">${monthLabel(m)}${estM(m)?'<br><span class="caption">estimada</span>':''}</th><th class="num caption">AV</th>`).join('')}<th class="num">AH</th></tr></thead><tbody>${DRE.map(([k,l,t])=>`<tr class="${t==='total'?'total':'grupo'}"><td>${l}</td>${s.map(([,y])=>`<td class="num ${y.v[k]<0?'red':''}">${fmtN(y.v[k]||0)}</td><td class="num caption">${y.v.receita?pctf((y.v[k]||0)/y.v.receita*100):'–'}</td>`).join('')}<td class="num">${ant&&ant.v[k]?pctf(((v[k]||0)-ant.v[k])/Math.abs(ant.v[k])*100):'–'}</td></tr>`).join('')}</tbody></table></div></div>`}
-function bars(rows){const max=Math.max(1,...rows.flatMap(r=>[Math.abs(r[1]),Math.abs(r[2])]));return `<div class="colchart">${rows.map(([l,a,b])=>`<div class="col"><div class="colbars"><i style="height:${Math.abs(a)/max*100}%;background:var(--accent)" title="Receita líquida ${money(a)}"></i><i style="height:${Math.abs(b)/max*100}%;background:${b<0?'var(--red)':'var(--green)'}" title="Lucro líquido ${money(b)}"></i></div><span>${l}</span></div>`).join('')}</div><div class="legend"><span><i style="background:var(--accent)"></i>Receita líquida</span><span><i style="background:var(--green)"></i>Lucro líquido</span></div>`}
+// ─── Competência: os arquivos do escritório de um mês, num lugar só, com a conferência do que já existe ───
+// A conferência usa só o que já existe: o razão validado na importação (débito = crédito), o balancete com débito =
+// crédito nas contas analíticas, o fecho razão × balancete conta a conta (o mesmo da aba Razão) e as contas de resultado
+// sem linha da DRE confirmada. "pend" conta o que deixa a DRE do mês menos confiável; o resto é informação.
+const igualC=(a,b)=>Math.abs(round(n2(a)-n2(b)))<0.01;
+const btnImp=(k,l)=>`<button class="small ${/de novo/.test(l)?'':'primary'}" data-g-import="${k}">${icon('upload')} ${l}</button>`;
+const btnRazao=l=>`<button class="small quiet" data-g-tab="cont:razao">${l}</button>`;
+function situacaoMes(m){const bal=db.accLines.filter(l=>l.month===m&&l.kind==='balancete'),temRz=db.accLines.some(l=>l.month===m&&l.kind==='razao'),docs=db.accDocs.filter(d=>d.month===m);
+ const x=temRz&&window.Razao?Razao.info(m):{carga:null},c=x.carga,itens=[],add=(estado,titulo,detalhe='',acao='')=>itens.push({estado,titulo,detalhe,acao});
+ if(!bal.length&&!temRz)add('pend','Razão e balancete não importados','Sem a contabilidade do escritório, a DRE do mês fica estimada pela operação.',btnImp('razao','Importar razão')+btnImp('balancete','Importar balancete'));
+ else{
+  if(x.carregando)add('info','Razão: carregando a conferência…');
+  else if(x.erro)add('erro','Não foi possível abrir o razão',esc(x.erro));
+  else if(c){const v=c.validacao||{},dc=igualC(c.total_debito,c.total_credito);
+   if(v.ok===false||!dc)add('erro','Razão gravado com diferenças',esc(v.texto||'')+(dc?'':` Débitos ${money(n2(c.total_debito))} × créditos ${money(n2(c.total_credito))}.`),btnRazao('Ver no Razão'));
+   else add('ok','Razão conferido',`${Number(c.lancamentos||0).toLocaleString('pt-BR')} lançamentos · débitos = créditos (${money(n2(c.total_debito))})`)}
+  else if(temRz)add('pend','Razão da importação antiga','Só os totais por conta entram na DRE. Importe de novo para conferir e consultar lançamento a lançamento.',btnImp('razao','Importar de novo'));
+  else add('info','Razão não importado','Opcional: com o razão, o balancete é conferido conta a conta e cada lançamento fica para consulta.',btnImp('razao','Importar razão'));
+  if(bal.length){const lv=leaves(bal),fo=bal.filter(l=>lv.has(String(l.conta))),de=round(fo.reduce((a,l)=>a+n2(l.debito),0)),cr=round(fo.reduce((a,l)=>a+n2(l.credito),0)),patrimonial=fo.some(l=>/^[12]/.test(String(l.conta).trim()));
+   if(igualC(de,cr))add('ok','Balancete com débitos = créditos',`${fo.length} contas analíticas · ${money(de)}`);
+   else if(!patrimonial)add('info','Balancete só com contas de resultado','Sem as contas do ativo e do passivo não dá para conferir débito = crédito. Se o escritório mandar o balancete completo, importe de novo.');
+   else add('erro','Balancete com débitos diferentes dos créditos',`Débitos ${money(de)} × créditos ${money(cr)} (diferença ${money(round(de-cr))}) nas contas analíticas. Confira se o arquivo veio completo e importe de novo.`,btnImp('balancete','Importar de novo'))}
+  else add('pend','Balancete não importado','A DRE usa o resumo do razão. Com o balancete, o razão é conferido conta a conta.',btnImp('balancete','Importar balancete'));
+  if(c&&bal.length&&window.Razao?.fechoAgora){const F=Razao.fechoAgora(m,c.contas_resumo||[]),n=F.diferencas.length+F.soNoBalancete.filter(y=>y.grav==='erro').length;
+   add(n?'erro':'ok',n?`Razão × balancete não fecha: ${n} conta(s)`:'Razão × balancete fecha conta a conta',n?'As diferenças estão na aba Razão, conta a conta.':`${F.fecham} de ${F.comparadas} contas comparadas fecham`,btnRazao('Ver o fecho'))}
+  const {contas}=movimentos(m),sem=contas.filter(y=>!db.accMap[y.conta]&&suggest(y.conta,y.descricao)!=='ignorar').length;
+  if(contas.length)add(sem?'pend':'ok',sem?`${sem} conta(s) de resultado sem linha da DRE confirmada`:'Contas de resultado com linha da DRE confirmada',sem?'A DRE já usa a linha sugerida; confirme ou troque logo abaixo.':'');
+  const dre=docs.filter(y=>y.tipo==='dre');add(dre.length?'ok':'info',dre.length?'DRE do escritório anexada':'DRE do escritório não anexada',dre.length?esc(dre.map(y=>y.nome).join(', ')):'Recomendado: anexe o PDF para comparar com a DRE daqui.')}
+ const pend=itens.filter(i=>i.estado==='pend'||i.estado==='erro').length;
+ return {itens,pend,erro:itens.some(i=>i.estado==='erro'),arquivos:!!(bal.length||temRz||docs.length),carregando:!!x.carregando}}
+const rotSit=s=>!s.arquivos?['','Sem arquivos']:s.carregando?['info','Carregando…']:s.pend?[s.erro?'bad':'warn',`${s.pend} pendência${s.pend>1?'s':''}`]:['ok','Conferido'];
+const ESTADO_C={ok:['ok','OK'],pend:['warn','Pendente'],erro:['bad','Diferença'],info:['info','Info']};
+const TIPOS_DOC=[['dre','DRE do escritório'],['outros','Outros (apurações, guias, folha…)'],['razao','Razão (arquivo)'],['balancete','Balancete (arquivo)']],TIPO_DOC=Object.fromEntries(TIPOS_DOC);
+// Os 12 meses que terminam na competência do topo (o mês tem arquivo ou não).
+function mesesFaixa(n=12){const [y,mm]=month.split('-').map(Number);return Array.from({length:n},(_,i)=>new Date(y,mm-n+i,15).toLocaleDateString('sv-SE').slice(0,7))}
+function competenciaView(s){const docs=db.accDocs.filter(d=>d.month===month),bal=db.accLines.filter(l=>l.month===month&&l.kind==='balancete'),rz=window.Razao?.lancamentos(month),rzAnt=db.accLines.filter(l=>l.month===month&&l.kind==='razao').length,cloud=window.Cloud?.ws,[tom,txt]=rotSit(s);
+ const faixa=mesesFaixa().map(m=>{const [t,l]=rotSit(m===month?s:situacaoMes(m));return `<button class="ctmes ${m===month?'active':''}" data-g-mes="${m}" aria-label="${esc(monthLabel(m)+': '+l)}" ${m===month?'aria-current="true"':''}><strong>${monthLabel(m)}</strong><span class="badge ${t}">${l}</span></button>`}).join('');
+ const linhaArq=(t,det,ok,botoes,opcional)=>`<div class="listline"><span><strong>${t}</strong> <span class="badge ${ok?'ok':opcional?'info':'warn'}">${ok?'Recebido':opcional?'Opcional':'Pendente'}</span><br><span class="caption">${det}</span></span><div class="row wrap" style="justify-content:flex-end">${botoes}</div></div>`;
+ const temRz=rz!=null||rzAnt>0;
+ const arquivos=`<div class="card"><div class="cardhead"><div><h2>Arquivos de ${monthLabel(month)}</h2><p class="caption">Tudo o que o escritório manda para a competência entra aqui.</p></div></div>
+ ${linhaArq('Razão',rz!=null?`${rz.toLocaleString('pt-BR')} lançamentos, validados na importação`:rzAnt?`${rzAnt.toLocaleString('pt-BR')} linhas da importação antiga (só os totais)`:'Planilha ou PDF do razão de todas as contas',temRz,`${btnImp('razao',temRz?'Importar de novo':'Importar razão')}${rz!=null?btnRazao('Consultar'):''}${temRz?'<button class="small quiet" data-g-clear="razao">Limpar</button>':''}`,bal.length>0)}
+ ${linhaArq('Balancete',bal.length?`${bal.length.toLocaleString('pt-BR')} contas importadas`:'Planilha do balancete do mês (uma linha por conta)',bal.length>0,`${btnImp('balancete',bal.length?'Importar de novo':'Importar balancete')}${bal.length?'<button class="small quiet" data-g-clear="balancete">Limpar</button>':''}`)}
+ <div class="listline"><span><strong>Anexos</strong><br><span class="caption">PDFs e planilhas do escritório, guardados com a competência${cloud?'':' · modo local: o anexo fica só registrado (arquivos exigem o modo nuvem)'}</span></span><div class="row wrap" style="justify-content:flex-end"><select id="gAnexoTipo" aria-label="Tipo do anexo">${TIPOS_DOC.map(([k,l])=>`<option value="${k}" ${ui.anexo===k?'selected':''}>${l}</option>`).join('')}</select><label class="small upbtn">${icon('file')} Anexar arquivo<input type="file" data-g-attach="escolher" hidden></label></div></div>
+ ${docs.map(x=>`<div class="listline"><span>${icon('file')} ${esc(x.nome)}<br><span class="caption">${esc(TIPO_DOC[x.tipo]||x.tipo||'')} · ${new Date(x.time).toLocaleString('pt-BR')}${x.size?' · '+Math.ceil(x.size/1024)+' KB':''}</span></span><div class="row">${x.path?`<button class="small quiet" data-g-open="${esc(x.id)}">Abrir</button>`:''}<button class="small quiet" data-g-deldoc="${esc(x.id)}" aria-label="Remover ${esc(x.nome)}">${icon('trash')}</button></div></div>`).join('')}</div>`;
+ const conf=`<div class="card"><div class="cardhead"><div><h2>Conferência de ${monthLabel(month)}</h2><p class="caption">Feita com os arquivos importados. Pendência e diferença deixam a DRE do mês menos confiável.</p></div><span class="badge ${tom}">${txt}</span></div>
+ ${s.itens.map(i=>{const [t,l]=ESTADO_C[i.estado];return `<div class="listline"><span><span class="badge ${t}">${l}</span> <strong>${i.titulo}</strong>${i.detalhe?`<br><span class="caption">${i.detalhe}</span>`:''}</span>${i.acao?`<div class="row wrap" style="justify-content:flex-end">${i.acao}</div>`:''}</div>`}).join('')}</div>`;
+ return `<div class="notice"><strong>Competência de ${monthLabel(month)}.</strong> Importe aqui o razão e o balancete do escritório e anexe os PDFs. A conferência ao lado diz se o mês está pronto para a DRE; clique num mês da faixa para trocar.</div>
+ <div class="ctfaixa" role="group" aria-label="Situação dos últimos 12 meses">${faixa}</div>
+ <div class="grid two" style="margin-bottom:22px">${arquivos}${conf}</div>
+ ${planoView(!!ui.classif)}
+ <div class="card"><div class="cardhead"><h2>Contabilidade × operação · ${monthLabel(month)}</h2>${icon('link')}</div>${(c=>confronto(c,!!c.fonte))(dreMes(month))}</div>`}
 
-const DOCS=[['razao','Razão de todas as contas','Planilha ou PDF',true],['balancete','Balancete','Planilha ou PDF (importável)',true],['dre','DRE do escritório','PDF',false],['outros','Outros (apurações, guias, folha…)','Qualquer arquivo',false]];
-function docsView(){const docs=db.accDocs.filter(d=>d.month===month),linhas=k=>(k==='razao'?window.Razao?.lancamentos(month):null)??db.accLines.filter(l=>l.month===month&&l.kind===k).length,cloud=window.Cloud?.ws;
- return `<div class="notice"><strong>Fechamento contábil de ${monthLabel(month)}.</strong> Importe o razão e/ou o balancete para montar a DRE; anexe os PDFs para ficar tudo guardado junto da competência.${cloud?'':' <strong>Modo local:</strong> anexos ficam só registrados (arquivos exigem o modo nuvem).'}</div>
- <div class="grid two">${DOCS.map(([k,t,d,imp])=>{const anex=docs.filter(x=>x.tipo===k),n=imp?linhas(k):0,ok=n||anex.length;return `<div class="card"><div class="cardhead"><div><h2>${t}</h2><p class="caption">${d}</p></div><span class="badge ${ok?'ok':'warn'}">${ok?'Recebido':'Pendente'}</span></div>
- ${imp?`<div class="listline"><span>${k==='razao'?'Lançamentos importados':'Linhas importadas'}</span><strong>${n.toLocaleString('pt-BR')}</strong></div>`:''}${k==='razao'&&n?`<button class="small quiet" data-g-tab="cont:razao">Consultar o razão e o fecho com o balancete</button>`:''}
- ${anex.map(x=>`<div class="listline"><span>${icon('file')} ${esc(x.nome)}<br><span class="caption">${new Date(x.time).toLocaleString('pt-BR')}${x.size?' · '+Math.ceil(x.size/1024)+' KB':''}</span></span><div class="row">${x.path?`<button class="small quiet" data-g-open="${esc(x.id)}">Abrir</button>`:''}<button class="small quiet" data-g-deldoc="${esc(x.id)}" aria-label="Remover">${icon('trash')}</button></div></div>`).join('')}
- <div class="row wrap" style="margin-top:14px">${imp?`<button class="primary small" data-g-import="${k}">${icon('upload')} Importar ${k==='razao'?'razão':'balancete'}</button>${n?`<button class="small quiet" data-g-clear="${k}">Limpar importação</button>`:''}`:''}<label class="small upbtn">${icon('file')} Anexar arquivo<input type="file" data-g-attach="${k}" hidden></label></div></div>`}).join('')}</div>`}
+// Classificação das contas: na conferência, só as contas de resultado novas (sem linha confirmada); "Ver todas as
+// contas" abre a lista inteira com busca e filtro. A classificação vale para todos os meses.
+function planoView(todas){const {contas}=movimentos(month);if(!contas.length)return '';const q=normalized(ui.search);
+ let list=contas.map(c=>({...c,map:db.accMap[c.conta],sug:suggest(c.conta,c.descricao)}));
+ if(todas){list=list.filter(c=>!q||normalized(c.conta+' '+c.descricao).includes(q));if(ui.mapFilter==='pendentes')list=list.filter(c=>!c.map)}else list=list.filter(c=>!c.map&&c.sug!=='ignorar');
+ const head=`<div class="tabletop"><div><h2>${todas?'Classificação de todas as contas':list.length?`Contas novas para classificar (${list.length})`:'Classificação das contas'}</h2><p class="caption">${!todas&&!list.length?`Todas as contas de resultado de ${monthLabel(month)} têm linha da DRE confirmada.`:'Cada conta de resultado vai para uma linha da DRE. A sugestão vem da classificação e do nome da conta; confirme ou troque. Vale para todos os meses.'}</p></div><div class="row wrap"><button class="small" data-g="toggle-classif">${todas?'Só as contas novas':'Ver todas as contas'}</button>${list.some(c=>!c.map)?`<button class="small primary" data-g="accept-all">${icon('check')} Confirmar todas as sugestões</button>`:''}</div></div>`;
+ if(!todas&&!list.length)return `<div class="tablebox" style="margin-bottom:22px">${head}</div>`;
+ return `<div class="tablebox" style="margin-bottom:22px">${head}${todas?`<div class="filters" style="padding:0 20px"><input type="search" id="gSearch" placeholder="Buscar conta…" value="${esc(ui.search)}"><select id="gMapFilter"><option value="pendentes" ${ui.mapFilter==='pendentes'?'selected':''}>Só não confirmadas</option><option value="todas" ${ui.mapFilter==='todas'?'selected':''}>Todas as contas</option></select></div>`:''}
+ <div class="tablewrap"><table><thead><tr><th>Conta</th><th>Descrição</th><th class="num">Movimento no mês</th><th>Linha da DRE</th></tr></thead><tbody>${list.slice(0,600).map(c=>`<tr><td>${esc(c.conta)}</td><td>${esc(c.descricao)}</td><td class="num ${c.valor<0?'red':''}">${money(c.valor)}</td><td><select data-g-map="${esc(c.conta)}" data-desc="${esc(c.descricao)}" aria-label="Linha da DRE de ${esc(c.conta)}">${LINHAS.map(([k,l])=>`<option value="${k}" ${(c.map?.linha||c.sug)===k?'selected':''}>${l}${!c.map&&c.sug===k?' (sugerida)':''}</option>`).join('')}</select></td></tr>`).join('')||'<tr><td colspan="4" class="empty">Todas as contas estão classificadas.</td></tr>'}</tbody></table></div></div>`}
 
-function planoView(){const {contas}=movimentos(month);const q=normalized(ui.search);let list=contas.map(c=>({...c,map:db.accMap[c.conta],sug:suggest(c.conta,c.descricao)})).filter(c=>!q||normalized(c.conta+' '+c.descricao).includes(q));if(ui.mapFilter==='pendentes')list=list.filter(c=>!c.map);
- if(!contas.length)return `<div class="empty">Nenhuma conta importada em ${monthLabel(month)}. Importe o balancete ou o razão em <button class="quiet small" data-g-tab="cont:documentos">Documentos do mês</button>.</div>`;
- return `<div class="notice">Cada conta de resultado vai para uma linha da DRE gerencial. A sugestão vem do nome da conta; confirme ou troque. A classificação vale para todos os meses.</div>
- <div class="filters"><input type="search" id="gSearch" placeholder="Buscar conta…" value="${esc(ui.search)}"><select id="gMapFilter"><option value="pendentes" ${ui.mapFilter==='pendentes'?'selected':''}>Só não confirmadas</option><option value="todas" ${ui.mapFilter==='todas'?'selected':''}>Todas as contas</option></select><button class="primary" data-g="accept-all">${icon('check')} Confirmar todas as sugestões</button></div>
- <div class="tablebox"><div class="tablewrap"><table><thead><tr><th>Conta</th><th>Descrição</th><th class="num">Movimento no mês</th><th>Linha da DRE</th></tr></thead><tbody>${list.slice(0,600).map(c=>`<tr><td>${esc(c.conta)}</td><td>${esc(c.descricao)}</td><td class="num ${c.valor<0?'red':''}">${money(c.valor)}</td><td><select data-g-map="${esc(c.conta)}" data-desc="${esc(c.descricao)}">${LINHAS.map(([k,l])=>`<option value="${k}" ${(c.map?.linha||c.sug)===k?'selected':''}>${l}${!c.map&&c.sug===k?' (sugerida)':''}</option>`).join('')}</select></td></tr>`).join('')||'<tr><td colspan="4" class="empty">Todas as contas estão classificadas.</td></tr>'}</tbody></table></div></div>`}
 
 function importAccounting(kind){const razao=kind==='razao';if(razao&&window.Razao)return Razao.importar();TableImport.open({title:razao?`Importar razão · ${monthLabel(month)}`:`Importar balancete · ${monthLabel(month)}`,
  hint:razao?'Uma linha por lançamento. Se o razão vier agrupado por conta (a conta aparece só no título do bloco), escolha a coluna de conta mesmo assim: linhas sem conta herdam a conta anterior.':'Uma linha por conta. Contas sintéticas (totalizadoras) são ignoradas automaticamente no cálculo.',
@@ -211,16 +289,18 @@ function exportCsv(name,rows){download(`${name}.csv`,csv(rows));toast('Arquivo C
 function setPath(obj,path,val){const k=path.split('.');let o=obj;while(k.length>1){const x=k.shift();o=o[x]=o[x]||{}}o[k[0]]=val}
 
 // ═════════════════════════ Registro das páginas e eventos ═════════════════════════
-addPage('contabil','book','DRE e Contabilidade',contabilView,'Razão, balancete e PDFs do escritório viram a DRE gerencial do e-commerce.','produtos',bindGestao);
+addPage('contabil','book','DRE e Contabilidade',contabilView,'Os arquivos do escritório de cada competência viram a DRE gerencial do e-commerce.','produtos',bindGestao);
 // A rota antiga #precos leva para Preços e margem › Regras de venda (web/precificacao.js).
 function bindGestao(){const s=$('#gSearch');if(s)s.oninput=e=>{ui.search=e.target.value;const pos=e.target.selectionStart;render();const a=$('#gSearch');a.focus();try{a.setSelectionRange(pos,pos)}catch{}};
  const mf=$('#gMapFilter');if(mf)mf.onchange=e=>{ui.mapFilter=e.target.value;render()};
- $$('[data-g-map]').forEach(x=>x.onchange=()=>{db.accMap[x.dataset.gMap]={linha:x.value,descricao:x.dataset.desc};save();if(ui.mapFilter==='pendentes')render()});
+ $$('[data-g-map]').forEach(x=>x.onchange=()=>{db.accMap[x.dataset.gMap]={linha:x.value,descricao:x.dataset.desc};save();if(!ui.classif||ui.mapFilter==='pendentes')render()});
  $$('[data-g-exc]').forEach(x=>x.onchange=()=>{G().excluir[x.dataset.gExc]=x.checked;audit('Visão gerencial',(x.checked?'Excluída':'Incluída de volta')+' a conta '+x.dataset.gExc);render()});
- $$('[data-g-attach]').forEach(x=>x.onchange=e=>attach(x.dataset.gAttach,e.target.files[0]))}
+ const at=$('#gAnexoTipo');if(at)at.onchange=()=>{ui.anexo=at.value};
+ $$('[data-g-attach]').forEach(x=>x.onchange=e=>attach(x.dataset.gAttach==='escolher'?($('#gAnexoTipo')?.value||'outros'):x.dataset.gAttach,e.target.files[0]))}
 
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.gTab){const [g,k]=d.gTab.split(':');ui[g]=k;ui.search='';closeModal();if(g==='cont'&&page!=='contabil')navigate('contabil');render();return}
+ if(d.gMes){month=d.gMes;render();return}
  if(d.gDelaj){G().ajustes=G().ajustes.filter(a=>a.id!==d.gDelaj);save();render();return}
  if(d.gImport){importAccounting(d.gImport);return}
  if(d.gClear){modal('Limpar importação',`<p>Remover ${d.gClear==='razao'?'o razão (todos os lançamentos)':'as linhas de balancete'} de ${monthLabel(month)}? Você pode importar de novo depois.</p><div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-g-clearok="${d.gClear}">Remover</button></div>`);return}
@@ -229,10 +309,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  if(d.gDeldoc){const doc=db.accDocs.find(x=>x.id===d.gDeldoc);if(!doc)return;if(doc.path&&window.Cloud?.client)await Cloud.client.storage.from('contabil').remove([doc.path]);db.accDocs=db.accDocs.filter(x=>x.id!==doc.id);audit('Documento contábil removido',`${doc.month} · ${doc.nome}`);render();return}
  switch(d.g){
   case'toggle-detalhe':ui.detalhe=!ui.detalhe;render();break;
+  case'toggle-ajustes':ui.ajustes=!ui.ajustes;render();break;
+  case'toggle-classif':ui.classif=!ui.classif;ui.search='';render();break;
   case'aj-add':{const valor=TableImport.num($('#ajValor').value),desc=$('#ajDesc').value.trim();if(!valor||!desc)return toast('Informe descrição e valor.');G().ajustes.push({id:uid(),month,linha:$('#ajLinha').value,descricao:desc,valor:round(valor)});audit('Ajuste gerencial incluído',month+' · '+desc+' · '+money(valor));render();break}
   case'aj-copy':{const [y,mm]=month.split('-').map(Number),prev=new Date(y,mm-2,15).toLocaleDateString('sv-SE').slice(0,7),src=G().ajustes.filter(a=>a.month===prev);if(!src.length)return toast('O mês anterior não tem ajustes.');for(const a of src)G().ajustes.push({...a,id:uid(),month});audit('Ajustes gerenciais repetidos',prev+' → '+month);render();break}
   case'accept-all':{const {contas}=movimentos(month);let n=0;for(const c of contas)if(!db.accMap[c.conta]){db.accMap[c.conta]={linha:suggest(c.conta,c.descricao),descricao:c.descricao};n++}audit('Classificação contábil confirmada',`${n} contas · ${month}`);render();toast(`${n} contas classificadas.`);break}
-  case'export-dre':{const meses=[...new Set([...mesesContabeis(),month])].sort().slice(-12),ss=meses.map(m=>{const c=dreMes(m);return c.fonte?c:dreOperacao(m)});exportCsv(`DRE_${ui.modo}_${month}`,[['linha',...meses.map(m=>m+(dreMes(m).fonte?'':' (estimada)'))],...DRE.map(([k,l])=>[l,...ss.map(x=>x.v[k]||0)])]);break}
+  case'export-dre':{const ss=serieVisoes(12);exportCsv(`DRE_${ui.modo}_${month}`,[['linha',...ss.map(([m,x])=>m+(x.fonte==='operação'?' (estimada)':''))],...DRE.map(([k,l])=>[l,...ss.map(([,x])=>x.v[k]||0)])]);break}
   case'import-precos':importPrecos();break;
  }});
 ensure();

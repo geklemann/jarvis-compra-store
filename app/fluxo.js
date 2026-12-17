@@ -54,6 +54,37 @@ function prazos(){const lim=new Date(Date.now()-PF('fluxo.prazo_janela')*864e5).
  for(const r of db.receipts||[]){if(!r.linkedOrder||!(r.amount>0)||(r.date||'')<lim)continue;const o=ped.get(r.linkedOrder);if(!o)continue;const n=Math.round((new Date(r.date+'T12:00:00')-new Date(o.date+'T12:00:00'))/864e5);if(n<0||n>90)continue;(d.get(o.platform)||d.set(o.platform,[]).get(o.platform)).push(n)}
  const out={};for(const [p,l] of d){l.sort((a,b)=>a-b);out[p]=l[Math.floor(l.length/2)]}return out}
 const somaDias=(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.toLocaleDateString('sv-SE')};
+// ─── GNRE/DIFAL previstos (16/12/2026, pedido do dono: "fluxo de caixa com a GNRE de verdade") ───
+// Antes: a média diária dos tributos pagos nos últimos 28 dias, todo dia, POR CIMA das guias que já estão no contas a
+// pagar (gnre-<id>): contava em dobro. Agora entra o que se sabe, na data em que se paga: as notas com DIFAL ainda sem
+// guia (dia útil seguinte à emissão), as da apuração mensal (o dia da UF no mês seguinte; Configuração › DIFAL por UF,
+// 10 sem ele) e as guias em rascunho, recusadas ou no portal, ainda sem título (o vencimento delas). As emitidas já estão
+// no contas a pagar. Nas vendas futuras, o DIFAL de cada canal (Preços e margem) sobre o ritmo de vendas, pago no dia útil
+// seguinte. Sem a nuvem (ou antes de ler), fica a média de 28 dias de antes.
+const gnreLido={ws:null,v:null,lendo:false};
+function carregarGnre(){const C=window.Cloud;if(!C?.ws||typeof C.client?.from!=='function')return null;if(gnreLido.ws===C.ws&&(gnreLido.v||gnreLido.lendo))return gnreLido.v;
+ gnreLido.ws=C.ws;gnreLido.lendo=true;const desde=somaDias(new Date().toLocaleDateString('sv-SE'),-62);
+ Promise.all([C.client.from('difal_notas').select('chave,emissao,uf,v_difal,v_fcp,situacao,guia_id').eq('workspace_id',C.ws).in('situacao',['pendente','mensal']).gte('emissao',desde).limit(5000),
+  C.client.from('gnre_guias').select('id,tipo,uf,total,vencimento,status,ambiente,payable_id').eq('workspace_id',C.ws).in('status',['rascunho','rejeitada','enviada']).limit(2000)])
+  .then(([n,g])=>{if(n?.error||g?.error)throw n?.error||g?.error;gnreLido.v={notas:n.data||[],guias:g.data||[],em:Date.now()}})
+  .catch(()=>{gnreLido.ws=null}).finally(()=>{gnreLido.lendo=false;if(gnreLido.v&&typeof page==='string'&&page==='fluxo')try{render()}catch{}});
+ return null}
+const DU=iso=>{const f=window.Difal?.diaUtilSeguinte;if(f)return f(iso);let d=somaDias(iso.slice(0,10),1);while([0,6].includes(new Date(d+'T12:00:00').getDay()))d=somaDias(d,1);return d};
+const proxMes=(mes,dia)=>{const [a,m]=mes.split('-').map(Number),ult=new Date(a,m+1,0).getDate();return `${m===12?a+1:a}-${String(m===12?1:m+1).padStart(2,'0')}-${String(Math.min(dia,ult)).padStart(2,'0')}`};
+/** Saídas de GNRE/DIFAL a partir de hoje (h): [{d,nome,v,ref}]. dados = {notas,guias}; difalUf = Configuração fiscal › DIFAL por UF. */
+function gnrePrevista(dados,h,difalUf={}){const m=new Map(),add=(d,nome,v,ref)=>{if(!(v>0))return;if(d<h)d=h;const k=d+'|'+nome;const x=m.get(k)||{d,nome,v:0,ref,n:0};x.v+=v;x.n++;m.set(k,x)};
+ for(const n of dados?.notas||[]){if(n.guia_id)continue;/* já em guia: a guia (ou o título dela) é que conta */const v=(Number(n.v_difal)||0)+(Number(n.v_fcp)||0),e=String(n.emissao||'').slice(0,10);if(!e)continue;
+  if(n.situacao==='pendente')add(DU(e),`GNRE ${n.uf} · notas sem guia`,v,'DIFAL das notas ainda sem guia: pago no dia útil seguinte à emissão');
+  else if(n.situacao==='mensal')add(proxMes(e.slice(0,7),Number(difalUf?.[n.uf]?.dia)||10),`DIFAL ${n.uf} · apuração de ${e.slice(5,7)}/${e.slice(0,4)}`,v,'apuração mensal (UF com inscrição)')}
+ for(const g of dados?.guias||[]){if(g.payable_id||g.ambiente==='homologacao')continue;const d=String(g.vencimento||h).slice(0,10);
+  add(d,`GNRE ${g.uf} · ${g.status==='enviada'?'no portal':g.status==='rejeitada'?'recusada, a reenviar':'pronta para enviar'}`,Number(g.total)||0,'guia ainda sem título no contas a pagar')}
+ return [...m.values()].map(x=>({...x,v:Math.round(x.v*100)/100,ref:`${x.ref} · ${x.n} ${x.n===1?'item':'itens'}`})).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0)}
+/** DIFAL das vendas futuras: o ritmo de venda bruta de cada canal × o DIFAL do canal, pago no dia útil seguinte à venda. */
+function difalFuturo(h,dias,ritmoBruto){const P=window.Preco,out=[];if(!P?.tributos)return out;let media=0;try{media=Number(P.tributos()?.difal)||0}catch{}
+ for(const [p,v] of Object.entries(ritmoBruto)){let pct=media;try{const d=P.difalDoCanal?.(p);if(d)pct=d.pct}catch{}if(!(pct>0)||!(v>0))continue;
+  for(let i=0;i<dias;i++){const d=DU(somaDias(h,i));out.push({d,nome:`DIFAL das vendas futuras · ${p}`,v:v*pct/100,ref:`${String(Math.round(pct*10)/10).replace('.',',')}% de DIFAL do canal sobre o ritmo de vendas`})}}
+ return out}
+const difalUfCfg=()=>window.Parametros?.cfg?.()?.difal_uf||db.gerencial?.fiscal?.difal_uf||{};
 function projetado(){const h=new Date().toLocaleDateString('sv-SE'),semanas=[...Array(12)].map((_,i)=>{const d=new Date(h+'T12:00:00');d.setDate(d.getDate()+i*7);const f=new Date(d);f.setDate(f.getDate()+6);return {ini:d.toLocaleDateString('sv-SE'),fim:f.toLocaleDateString('sv-SE'),en:{},sa:{}}});
  const semDe=d=>{if(d<h)return 0;const i=semanas.findIndex(s=>d>=s.ini&&d<=s.fim);return i};const put=(o,k,v)=>o[k]=(o[k]||0)+v;
  const pz=prazos();
@@ -61,9 +92,12 @@ function projetado(){const h=new Date().toLocaleDateString('sv-SE'),semanas=[...
  // Vendas futuras: líquido médio diário dos últimos 28 dias por canal, recebido após o prazo de repasse do canal.
  if(ui.futuras){const RT=PF('fluxo.ritmo_dias'),ini28=somaDias(h,-RT),med={};for(const o of db.orders)if(o.date>=ini28&&o.date<h)med[o.platform]=(med[o.platform]||0)+net(o)/RT;
   for(let i=0;i<84;i++){const dv=somaDias(h,i);for(const [p,v] of Object.entries(med)){const dr=somaDias(dv,pz[p]??window.Canais.prazo(p)),j=semDe(dr);if(j>0||(j===0&&dr>=h))put(semanas[j].en,`${p} (vendas futuras)`,v)}}
-  // Tributos pagos por venda (GNRE/DIFAL): média diária paga nos últimos 28 dias, mantida no horizonte.
-  const trib=(db.bankTx||[]).filter(t=>t.data>=ini28&&t.data<h&&t.valor<0&&/icms|difal|gnre/i.test(t.vinculo?.categoria||t.categoria||'')).reduce((x,t)=>x-t.valor,0)/28;
-  if(trib>0)for(let i=0;i<84;i++){const j=semDe(somaDias(h,i));if(j>=0)put(semanas[j].sa,'Tributos sobre vendas (estimativa)',trib)}}
+  // Tributos por venda (GNRE/DIFAL): os previstos de verdade (gnrePrevista + difalFuturo); sem a leitura, a média de 28 dias.
+  const G=carregarGnre();
+  if(G){const rb={};for(const o of db.orders)if(o.date>=ini28&&o.date<h&&!window.Parametros?.cancelado?.(o))rb[o.platform]=(rb[o.platform]||0)+(Number(o.gross)||0)/RT;for(const x of difalFuturo(h,84,rb)){const j=semDe(x.d);if(j>=0)put(semanas[j].sa,'DIFAL das vendas futuras',x.v)}}
+  else{const trib=(db.bankTx||[]).filter(t=>t.data>=ini28&&t.data<h&&t.valor<0&&/icms|difal|gnre/i.test(t.vinculo?.categoria||t.categoria||'')).reduce((x,t)=>x-t.valor,0)/28;
+  if(trib>0)for(let i=0;i<84;i++){const j=semDe(somaDias(h,i));if(j>=0)put(semanas[j].sa,'Tributos sobre vendas (estimativa)',trib)}}}
+ {const G=carregarGnre();if(G)for(const x of gnrePrevista(G,h,difalUfCfg())){const j=semDe(x.d);if(j>=0)put(semanas[j].sa,'GNRE/DIFAL a pagar',x.v)}}
  for(const p of db.payables||[]){if(['pago','cancelado'].includes(p.status))continue;const f=round(Math.max(0,p.valor+(p.juros||0)-(p.desconto||0)-(p.valorPago||0)));if(!f)continue;const i=semDe(p.vencimento);if(i<0)continue;put(semanas[i].sa,p.categoria||'Outros',f)}
  const inicial=window.Tesouraria?.saldos().contas.filter(c=>c.tipo!=='aplicacao').reduce((s,c)=>s+c.saldo,0)||0,aplic=window.Tesouraria?.saldos().contas.filter(c=>c.tipo==='aplicacao').reduce((s,c)=>s+c.saldo,0)||0;let saldo=inicial;
  const lin=semanas.map(s=>{const e=Object.values(s.en).reduce((a,b)=>a+b,0),x=Object.values(s.sa).reduce((a,b)=>a+b,0);saldo+=e-x;return {...s,e,x,saldo}});const minimo=lin.reduce((m,s)=>s.saldo<m.saldo?s:m,lin[0]);
@@ -76,7 +110,7 @@ function projetado(){const h=new Date().toLocaleDateString('sv-SE'),semanas=[...
 // Passado: movimento real do extrato (contas correntes), com o saldo de fim de cada dia batendo com o banco.
 // Futuro: repasses a receber, títulos a pagar e (opcional) vendas futuras pelo ritmo de 28 dias e tributos estimados.
 // Atrasados (repasse ou título vencido) entram no dia de hoje. Três visões: dia a dia (por semana), calendário e gráfico.
-const CAT_E={rec:'Contas a receber',rep:'Repasses de marketplaces',fut:'Vendas futuras (estimativa)',ext:'Entradas do extrato'},CAT_S={tit:'Contas a pagar',trib:'Tributos (estimativa)',ext:'Saídas do extrato'};
+const CAT_E={rec:'Contas a receber',rep:'Repasses de marketplaces',fut:'Vendas futuras (estimativa)',ext:'Entradas do extrato'},CAT_S={tit:'Contas a pagar',trib:'GNRE/DIFAL e tributos previstos',ext:'Saídas do extrato'};
 // Cenário (opcional): atraso de repasse por canal, vendas futuras ±%, antecipação de recebíveis com taxa e adiamento de pagamentos.
 function eventos(h,dias,cen){cen=cen||{};const atraso=p=>Number(cen.atraso?.[p]||0),ev=[],fim=somaDias(h,dias-1),pz=prazos(),add=(d,lado,nome,v,ref,cat,atras)=>{if(d<h){d=h;atras=true}if(d>fim||!(v>0))return;ev.push({d,lado,nome,v,ref,cat,atras:!!atras})};
  for(const o of db.orders){const st=status(o);if(!['A receber','Em trânsito'].includes(st))continue;const f=round(net(o)-paid(o));if(f<=0)continue;const d=o.due||(pz[o.platform]!=null?somaDias(o.date,pz[o.platform]):'');if(!d||d<somaDias(h,-PF('fluxo.atrasado_dias')))continue;
@@ -84,8 +118,12 @@ function eventos(h,dias,cen){cen=cen||{};const atraso=p=>Number(cen.atraso?.[p]|
   add(somaDias(d<h?h:d,atraso(o.platform)),'e',o.platform,f,'Pedido '+(o.external?.bling_numero||o.id)+(atraso(o.platform)?` · atrasado ${atraso(o.platform)} d no cenário`:''),'rep')}
  if(ui.futuras){const RT=PF('fluxo.ritmo_dias'),ini28=somaDias(h,-RT),med={};for(const o of db.orders)if(o.date>=ini28&&o.date<h)med[o.platform]=(med[o.platform]||0)+net(o)/RT;
   for(let i=0;i<dias;i++){const dv=somaDias(h,i);for(const [p,v] of Object.entries(med)){const dr=somaDias(dv,(pz[p]??window.Canais.prazo(p))+atraso(p));if(dr>=h)add(dr,'e',p+' · vendas futuras',v*(1+(Number(cen.vendas)||0)/100),`estimativa pelo ritmo dos últimos ${RT} dias`+(cen.vendas?` · ${cen.vendas>0?'+':''}${cen.vendas}% no cenário`:''),'fut')}}
-  const trib=(db.bankTx||[]).filter(t=>t.data>=ini28&&t.data<h&&t.valor<0&&/icms|difal|gnre/i.test(t.vinculo?.categoria||t.categoria||'')).reduce((x,t)=>x-t.valor,0)/28;
-  if(trib>0)for(let i=0;i<dias;i++)add(somaDias(h,i),'s','Tributos sobre vendas',trib,'média diária paga nos últimos 28 dias','trib')}
+  const G=carregarGnre();
+  if(G){const rb={};for(const o of db.orders)if(o.date>=ini28&&o.date<h&&!window.Parametros?.cancelado?.(o))rb[o.platform]=(rb[o.platform]||0)+(Number(o.gross)||0)/RT*(1+(Number(cen.vendas)||0)/100);for(const x of difalFuturo(h,dias,rb))add(x.d,'s',x.nome,x.v,x.ref,'trib')}
+  else{const trib=(db.bankTx||[]).filter(t=>t.data>=ini28&&t.data<h&&t.valor<0&&/icms|difal|gnre/i.test(t.vinculo?.categoria||t.categoria||'')).reduce((x,t)=>x-t.valor,0)/28;
+  if(trib>0)for(let i=0;i<dias;i++)add(somaDias(h,i),'s','Tributos sobre vendas',trib,'média diária paga nos últimos 28 dias','trib')}}
+ // GNRE/DIFAL que já se sabe (notas sem guia, apuração mensal, guias sem título): com ou sem vendas futuras.
+ {const G=carregarGnre();if(G)for(const x of gnrePrevista(G,h,difalUfCfg()))add(x.d,'s',x.nome,x.v,x.ref,'trib')}
  // Contas a receber (vendas diretas, receitas fixas, manuais).
  for(const r of window.VendaDireta?.titulos?.()||[]){if(!['aberto','parcial'].includes(r.status))continue;const f=round(Number(r.valor)-Number(r.valor_recebido||0));add(r.vencimento,'e',r.cliente||r.descricao||'Título',f,(r.categoria||'Contas a receber')+(r.vencimento<h?' · vencido em '+new Date(r.vencimento+'T12:00:00').toLocaleDateString('pt-BR'):''),'rec')}
  for(const p of db.payables||[]){if(['pago','cancelado'].includes(p.status))continue;const f=round(Math.max(0,p.valor+(p.juros||0)-(p.desconto||0)-(p.valorPago||0)));add(cen.adiar?somaDias(p.vencimento<h?h:p.vencimento,Number(cen.adiar)):p.vencimento,'s',p.fornecedor||p.descricao||'Título',f,(p.categoria||'Sem categoria')+(p.vencimento<h?' · vencido em '+new Date(p.vencimento+'T12:00:00').toLocaleDateString('pt-BR'):''),'tit')}
@@ -187,7 +225,7 @@ let fxRes=null;addEventListener('resize',()=>{clearTimeout(fxRes);fxRes=setTimeo
 document.addEventListener('change',e=>{const x=e.target.closest('[data-fx-c]');if(!x)return;const k=x.dataset.fxC,v=x.type==='checkbox'?x.checked:x.type==='number'||x.type==='range'?Number(x.value):x.value;if(k.startsWith('atraso.'))ui.cen.atraso={...ui.cen.atraso,[k.slice(7)]:Number(v)};else ui.cen[k]=v;render()});
 document.addEventListener('input',e=>{const x=e.target.closest('input[type=range][data-fx-c]');if(x){const s=x.parentElement.querySelector('.fxval');if(s)s.textContent=(x.value>0?'+':'')+x.value+'%'}});
 function bind(){if(ui.aba==='diario')desenharGrafico();const f=$('#fxFut');if(f)f.onchange=()=>{ui.futuras=f.checked;render()};const s=$('[data-fx-meses]');if(s)s.onchange=()=>{ui.meses=Number(s.value);render()}}
-window.Fluxo={prazos,/** Grupo do Realizado em que o movimento do extrato entra. */grupoRealizado:t=>GRUPOS.find(([l,,f])=>l===(t.valor>0?'e':'s')&&f(t))?.[1],/** Saldo dia a dia: `passado` dias realizados e `dias` projetados (mesmas regras da aba Diário). */diario:(dias=30,passado=14)=>{const o=[ui.dias,ui.passado];ui.dias=dias;ui.passado=passado;try{return linhasDiario(null)}finally{[ui.dias,ui.passado]=o}},resumoCaixa:(dias=30)=>{const o=ui.dias;ui.dias=dias;try{const r=linhasDiario(null),fut=r.L.filter(l=>!l.real),min=fut.reduce((m,l)=>l.saldo<m.saldo?l:m,{saldo:r.hojeSaldo,d:r.h});/* o saldo de hoje conta: o menor previsto nunca fica acima dele */return {hoje:r.hojeSaldo,aplic:r.aplic,min:min.saldo,dataMin:min.d,fim:fut[fut.length-1].saldo,negativos:fut.filter(l=>l.saldo<0).length}}finally{ui.dias=o}}};
+window.Fluxo={prazos,gnrePrevista,difalFuturo,/** Grupo do Realizado em que o movimento do extrato entra. */grupoRealizado:t=>GRUPOS.find(([l,,f])=>l===(t.valor>0?'e':'s')&&f(t))?.[1],/** Saldo dia a dia: `passado` dias realizados e `dias` projetados (mesmas regras da aba Diário). */diario:(dias=30,passado=14)=>{const o=[ui.dias,ui.passado];ui.dias=dias;ui.passado=passado;try{return linhasDiario(null)}finally{[ui.dias,ui.passado]=o}},resumoCaixa:(dias=30)=>{const o=ui.dias;ui.dias=dias;try{const r=linhasDiario(null),fut=r.L.filter(l=>!l.real),min=fut.reduce((m,l)=>l.saldo<m.saldo?l:m,{saldo:r.hojeSaldo,d:r.h});/* o saldo de hoje conta: o menor previsto nunca fica acima dele */return {hoje:r.hojeSaldo,aplic:r.aplic,min:min.saldo,dataMin:min.d,fim:fut[fut.length-1].saldo,negativos:fut.filter(l=>l.saldo<0).length}}finally{ui.dias=o}}};
 addPage('fluxo','cash','Fluxo de caixa',view,'Saldo dia a dia (extrato real + projeção), realizado mês a mês e projeção de 12 semanas: de onde vem e para onde vai o dinheiro.','',bind);
 if(navItems.filter(n=>n[0]==='fluxo').length>1)navItems.splice(navItems.map(n=>n[0]).lastIndexOf('fluxo'),1);
 })();

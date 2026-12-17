@@ -97,7 +97,36 @@ function difalDasNotas(meses){const C=window.Cloud;if(!meses?.length||!C?.ws||ty
  Promise.resolve().then(()=>C.client.rpc('difal_resumo',{ws:C.ws,desde,ate})).then(r=>{const d=r?.data?.[0];difalNotas.v=!r?.error&&d&&n(d.valor)>0?{pct:(n(d.difal)+n(d.fcp))/n(d.valor)*100,notas:n(d.notas),desde,ate}:null})
   .catch(()=>{difalNotas.v=null}).finally(()=>{difalNotas.lendo=false;if(difalNotas.v&&['regrasvenda','formacao','margem','promocao','custoproduto','concorrencia','estparado','catalogo'].includes(typeof page==='string'?page:''))try{render()}catch{}});
  return null}
-function tributos(){const R=regras(),t=R.tributos,a0=tributosAuto(),sn=simples(),dn=a0&&!a0.balancete?difalDasNotas(a0.meses):null,a=dn?{...a0,difalReal:dn.pct,difalNotas:dn}:a0;
+// DIFAL + FCP real por plataforma e UF (16/12/2026, pedido do dono: a margem real por plataforma com o DIFAL de cada
+// canal). Pela RPC difal_por_plataforma (20261231441000), lida em segundo plano uma vez por período e guardada aqui; a
+// Margem real usa a mesma leitura para o período dela. Plataforma vazia (venda direta ou nota sem intermediador conhecido)
+// fica em "Sem plataforma".
+const SEM_PLAT='Sem plataforma',MIN_NOTAS_CANAL=20;
+const difalCanaisLidos=new Map();
+function plataformaDaNotaDifal(x){const p=String(x||'').trim();return !p||p.startsWith('Intermediador ')?SEM_PLAT:p}
+function agruparDifal(rows){const por=new Map(),ufs=new Map(),tot={notas:0,valor:0,difal:0,fcp:0};
+ const soma=(m,k,r)=>{const g=m.get(k)||{k,notas:0,valor:0,difal:0,fcp:0};g.notas+=n(r.notas);g.valor+=n(r.valor);g.difal+=n(r.difal);g.fcp+=n(r.fcp);m.set(k,g);return g};
+ for(const r of rows||[]){soma(por,plataformaDaNotaDifal(r.plataforma),r);soma(ufs,String(r.uf||'?'),r);tot.notas+=n(r.notas);tot.valor+=n(r.valor);tot.difal+=n(r.difal);tot.fcp+=n(r.fcp)}
+ const pct=g=>{g.pct=g.valor>0?(g.difal+g.fcp)/g.valor*100:0;return g};[...por.values(),...ufs.values()].forEach(pct);pct(tot);
+ return {por,ufs,tot,rows:rows||[]}}
+/** O DIFAL por plataforma e UF das notas de desde..ate (AAAA-MM-DD): o lido, ou null enquanto lê (a tela redesenha ao chegar). */
+function difalCanais(desde,ate){const C=window.Cloud;if(!desde||!ate||!C?.ws||typeof C.client?.rpc!=='function')return null;
+ const k=C.ws+'|'+desde+'|'+ate,x=difalCanaisLidos.get(k);if(x)return x.v;difalCanaisLidos.set(k,{v:null});
+ Promise.resolve().then(()=>C.client.rpc('difal_por_plataforma',{ws:C.ws,desde,ate})).then(r=>{if(r?.error||!Array.isArray(r?.data)){difalCanaisLidos.delete(k);return}difalCanaisLidos.set(k,{v:{...agruparDifal(r.data),desde,ate}})})
+  .catch(()=>difalCanaisLidos.delete(k)).finally(()=>{if(difalCanaisLidos.get(k)?.v&&['regrasvenda','formacao','margem','promocao','custoproduto','concorrencia','estparado','catalogo','rentabilidade'].includes(typeof page==='string'?page:''))try{render()}catch{}});
+ return null}
+const difalCanaisChave=()=>[...difalCanaisLidos].map(([k,x])=>k+(x.v?'+':'-')).join(',');
+/** O DIFAL de um canal (id da regra ou nome da plataforma) nos meses da apuração dos tributos; null sem notas bastantes. */
+function difalDoCanal(canal){if(!canal)return null;const a=tributosAuto();if(!a||a.balancete||!a.meses?.length)return null;
+ const ms=[...a.meses].sort(),desde=ms[0]+'-01',[y,m]=ms.at(-1).split('-').map(Number),ate=new Date(y,m,0).toLocaleDateString('sv-SE'),d=difalCanais(desde,ate);if(!d)return null;
+ const p=PLAT[canal]||canal,g=d.por.get(p);return g&&g.notas>=MIN_NOTAS_CANAL&&g.valor>0?{...g,plataforma:p,desde,ate}:null}
+/** Tributos sobre a venda. Com o canal: o DIFAL é o real das notas daquele canal (quando a regra é "Real das notas" e o
+ *  canal tem notas bastantes no período); sem ele, ou sem dado, a média de todas as notas, como antes. */
+function tributos(canal){const t=tributosMedia();if(!canal||t.fonte!=='auto'||regras().tributos.difal!=='auto')return t;
+ const dc=difalDoCanal(canal);if(!dc)return t;const pct=t.pct-t.difal+dc.pct;
+ return {...t,pct,difal:dc.pct,difalMedia:t.difal,difalCanal:dc,difTxt:`real das notas de ${dc.plataforma}`,partes:t.partes.map(([l,v])=>/DIFAL/.test(l)?[`${l} (${dc.plataforma})`,dc.pct]:[l,v]),
+  texto:t.texto.replace(`DIFAL ${pc(t.difal)}`,`DIFAL ${pc(dc.pct)} (${dc.plataforma})`)}}
+function tributosMedia(){const R=regras(),t=R.tributos,a0=tributosAuto(),sn=simples(),dn=a0&&!a0.balancete?difalDasNotas(a0.meses):null,a=dn?{...a0,difalReal:dn.pct,difalNotas:dn}:a0;
  if(t.fonte==='manual'||!a)return {pct:n(t.manual),fonte:t.fonte==='manual'?'manual':'reserva',simples:sn,partes:[['Tributos digitados',n(t.manual)]],texto:t.fonte==='manual'?'digitado em Regras de venda':'sem apuração nem balancete: valor digitado'};
  if(a.balancete)return {pct:a.pct,fonte:'balancete',simples:sn,partes:[['Alíquota efetiva do balancete',a.pct]],texto:`alíquota efetiva do balancete de ${a.meses[0].slice(5)}/${a.meses[0].slice(0,4)}`};
  const difal=t.difal==='nao'?0:t.difal==='manual'?n(t.difalManual):a.difalReal,difTxt=t.difal==='nao'?'não recolhe':t.difal==='manual'?'digitado':'real das notas';
@@ -128,14 +157,14 @@ function freteLoja(sku,canal){const c=canalRegra(canal)||{},acima=n(c.freteAcima
 
 // ─── Parâmetros da conta e os atalhos que as telas usam ───
 function params(sku,canal,modo='regra'){const c=canalRegra(canal);if(!c)return null;const cu=custo(sku);if(!cu.tem)return null;
- const base={custo:cu.total,tributos:tributos().pct,ads:ads().pct,fixas:fixas().pct};
+ const base={custo:cu.total,tributos:tributos(canal).pct,ads:ads().pct,fixas:fixas().pct};
  if(modo==='real'){const g=real(sku,canal);if(!g)return null;return {...base,comissao:g.varP,fixa:g.fixaU,faixas:[],frete:g.freteU,freteAcima:0,freteFonte:'real',real:g}}
  const e=produto(sku)?.extra||{},x=excecao(sku,canal),fr=freteLoja(sku,canal),par={...base,comissao:x?.comissao!=null?n(x.comissao):n(c.comissao),fixa:n(c.fixa),faixas:c.faixas||[],frete:fr.valor,freteAcima:n(c.freteAcima),freteFonte:fr.fonte};
  if(e.frete?.[canal]!=null&&e.frete[canal]!==''){par.frete=n(e.frete[canal]);par.freteFonte='deste produto (planilha)'}
  if(e.fixa?.[canal]!=null&&e.fixa[canal]!==''){par.fixa=n(e.fixa[canal]);par.faixas=par.faixas.map(f=>({...f,fixa:0}))}
  return par}
 /** Parâmetros "real" de um agregado (anúncio) já somado: mesma conta, com a tarifa e o frete que aconteceram. */
-function paramsReal(g,sku){const cu=custo(sku);return {custo:cu.tem?cu.total:0,tributos:tributos().pct,ads:ads().pct,fixas:fixas().pct,comissao:g.venda?(g.com-g.reb+g.outros)/g.venda*100:0,fixa:g.u?g.fixa/g.u:0,faixas:[],frete:g.u?g.frete/g.u:0,freteAcima:0}}
+function paramsReal(g,sku){const cu=custo(sku);return {custo:cu.tem?cu.total:0,tributos:tributos(g.canal).pct,ads:ads().pct,fixas:fixas().pct,comissao:g.venda?(g.com-g.reb+g.outros)/g.venda*100:0,fixa:g.u?g.fixa/g.u:0,faixas:[],frete:g.u?g.frete/g.u:0,freteAcima:0}}
 function conta(sku,canal,P,modo='regra'){const p=params(sku,canal,modo);return p&&n(P)>0?M.conta(n(P),p):null}
 function precos(sku,canal){const p=params(sku,canal);return p?M.precos(p,metas(sku,canal)):null}
 function canalPrincipal(sku){const ini=menos(PR().get('precos.canal_dias')),c=new Map();for(const o of db.orders||[]){if(o.date<ini)continue;for(const i of o.items||[])if(String(i.sku||'').trim()===String(sku))c.set(o.platform,(c.get(o.platform)||0)+n(i.qty))}
@@ -144,7 +173,7 @@ function canalPrincipal(sku){const ini=menos(PR().get('precos.canal_dias')),c=ne
 function resumo(sku,canal,P){const L=conta(sku,canal,P),pr=precos(sku,canal);return L&&pr?{preco:L.preco,liqP:L.liqP,mcP:L.mcP,liq:L.liq,mc:L.mc,piso:pr.piso,minimo:pr.minimo,alvo:pr.alvo,custo:L.custo,situacao:M.situacao(L.liqP,metas(sku,canal))}:null}
 const SIT={prejuizo:['bad','abaixo do mínimo'],abaixo:['warn','abaixo do alvo'],alvo:['ok','no alvo']};
 
-window.Preco={motor:M,regras,canaisAtivos,canaisDaTabela,rotulo,canalDe,produto,produtos,custo,custoDe,notasDe,tributos,fixas,ads,metas,excecao,real,realCanal,freteLoja,params,paramsReal,conta,precos,resumo,canalPrincipal,SIT,PLAT,
+window.Preco={motor:M,regras,canaisAtivos,canaisDaTabela,rotulo,canalDe,produto,produtos,custo,custoDe,notasDe,tributos,tributosMedia,difalCanais,difalDoCanal,difalCanaisChave,agruparDifal,SEM_PLAT,fixas,ads,metas,excecao,real,realCanal,freteLoja,params,paramsReal,conta,precos,resumo,canalPrincipal,SIT,PLAT,
  /** Selo de situação de uma margem líquida. */selo:(liqP,m)=>{const s=SIT[M.situacao(liqP,m||metas())];return `<span class="badge ${s[0]}">${pc(liqP)}</span>`}};
 
 // ═════════ Tela: Custo do produto ═════════
@@ -190,6 +219,9 @@ const ajustavel=k=>{const c=window.Canais.porId(PLAT[k]);return !(c&&c.regras.le
 function difs(){const R=regras(),out=[],G=k=>PR().get(k);for(const k of canaisAtivos()){const r=realCanal(k);if(!r||r.pedidos<G('precos.real_min_pedidos')||junto(k))continue;const d=r.comP-r.regraP;if(Math.abs(d)>G('precos.real_tarifa_pp'))out.push({k,txt:`tarifa ${rotulo(k)} (${pc(r.regraP)} na regra, ${pc(r.comP)} real)`,usar:ajustavel(k)?()=>{const c=R.canais[k];c.comissao=r2(n(c.comissao)+d)}:null})}
  const f=fixas(),d=f.dre;if(d&&R.despesas.fixas.fonte==='manual'&&Math.abs(n(R.despesas.fixas.manual)-d.pct)>G('precos.real_fixas_pp'))out.push({k:'fixas',txt:`despesas fixas (${pc(n(R.despesas.fixas.manual))} digitadas, ${pc(d.pct)} pela DRE)`,usar:()=>{R.despesas.fixas.fonte='dre'}});
  const a=ads();if(a.real!=null&&Math.abs(a.real*100-a.pct)>G('precos.real_ads_pp'))out.push({k:'ads',txt:`anúncios (${pc(a.pct)} na regra, ${pc(a.real*100)} real)`,usar:()=>{R.despesas.ads=r2(a.real*100)}});return out}
+// Na regra "Real das notas", cada canal leva o DIFAL das notas dele (Preco.tributos(canal)): a linha mostra quanto é.
+function difalPorCanalTxt(){const m=new Map();for(const c of canaisAtivos()){const d=difalDoCanal(c);if(d&&!m.has(d.plataforma))m.set(d.plataforma,d)}const l=[...m.values()];if(!l.length)return '';
+ return `<br><span class="caption">por canal: ${l.map(d=>`${esc(d.plataforma)} <b>${pc(d.pct)}</b>`).join(' · ')} <span title="Canal com menos de ${MIN_NOTAS_CANAL} notas no período fica com a média">(a Formação de preço e a Margem real usam o do canal)</span></span>`}
 function regrasView(){const R=regras(),t=tributos(),T=R.tributos,f=fixas(),a=ads(),D=difs(),leg=R.notasConversao||[];
  const sel=(path,v,ops)=>`<select data-pm-rs="${path}">${ops.map(([k,l])=>`<option value="${k}" ${v===k?'selected':''}>${l}</option>`).join('')}</select>`;
  const grupos=[...new Set((db.products||[]).map(p=>p.extra?.grupo).filter(Boolean))].sort();
@@ -202,7 +234,7 @@ function regrasView(){const R=regras(),t=tributos(),T=R.tributos,f=fixas(),a=ads
   ${T.fonte==='manual'||t.fonte==='reserva'?`<tr><td>Tributos sobre o preço</td><td class="num">${inR('tributos.manual',T.manual,'%')}</td></tr>`:''}
   ${t.fonte==='auto'&&t.simples?`<tr><td>DAS (alíquota efetiva)</td><td class="num"><b>${pc(t.das)}</b><br><span class="caption">Anexo ${PR().get('fiscal.simples_anexo')} pela receita de 12 meses (${money(t.rbt12||0)})</span></td></tr>`:''}
   ${t.fonte==='auto'&&!t.simples?t.partes.filter(x=>!/DIFAL/.test(x[0])).map(([l,v])=>`<tr><td>${esc(l)}</td><td class="num"><b>${pc(v)}</b></td></tr>`).join(''):''}
-  ${t.fonte==='auto'?`<tr><td>DIFAL + FCP (venda a consumidor de outro estado)</td><td class="num">${sel('tributos.difal',T.difal||'auto',[['auto','Real das notas'],['nao','Não recolhe'],['manual','Digitado']])}${T.difal==='manual'?inR('tributos.difalManual',T.difalManual,'%'):`<br><b>${pc(t.difal)}</b>`}<br><span class="caption">real: ${pc(t.difalReal)} das vendas (${(t.meses||[]).map(m=>m.slice(5)+'/'+m.slice(2,4)).join(', ')}${t.difalNotas?` · ${t.difalNotas.notas.toLocaleString('pt-BR')} notas emitidas`:' · apuração do Jarvis'})</span></td></tr>`:''}
+  ${t.fonte==='auto'?`<tr><td>DIFAL + FCP (venda a consumidor de outro estado)</td><td class="num">${sel('tributos.difal',T.difal||'auto',[['auto','Real das notas'],['nao','Não recolhe'],['manual','Digitado']])}${T.difal==='manual'?inR('tributos.difalManual',T.difalManual,'%'):`<br><b>${pc(t.difal)}</b>`}<br><span class="caption">real: ${pc(t.difalReal)} das vendas (${(t.meses||[]).map(m=>m.slice(5)+'/'+m.slice(2,4)).join(', ')}${t.difalNotas?` · ${t.difalNotas.notas.toLocaleString('pt-BR')} notas emitidas`:' · apuração do Jarvis'})</span>${T.difal!=='nao'&&T.difal!=='manual'?difalPorCanalTxt():''}</td></tr>`:''}
   ${t.fonte==='balancete'?`<tr><td>Alíquota efetiva</td><td class="num"><b>${pc(t.pct)}</b><br><span class="caption">${esc(t.texto)}</span></td></tr>`:''}
   <tr class="t"><td><b>Total sobre o preço</b></td><td class="num"><b>${pc(t.pct)}</b></td></tr></tbody></table></div>
   <p class="caption">${t.simples?'No Simples, o tributo é a alíquota efetiva do DAS (muda com a receita de 12 meses) mais o DIFAL onde as regras fiscais da empresa mandam recolher. <b>Confirme com o contador</b> se a empresa do Simples deve recolher o DIFAL nessas vendas (STF, ADI 5464; cada estado aplica do seu jeito).':'No Lucro Presumido/Real: ICMS, DIFAL, PIS/COFINS e IRPJ/CSLL pela apuração do Jarvis, nunca misturados com o DAS.'}</p></section>

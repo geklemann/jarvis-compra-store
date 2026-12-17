@@ -220,6 +220,140 @@ document.addEventListener('click',e=>{if(!e.target.closest('[data-canc-csv]'))re
  const linhas=[['Pedido ML','Data','Nota no Bling','Situação no Bling','Produtos','Valor'],...L.map(o=>[o.id,o.date.split('-').reverse().join('/'),o.nf||'',o.external?.situacao||'',(o.items||[]).map(i=>`${Number(i.qty)||1}x ${i.title||i.sku||''}`).join(' + '),String(Number(o.gross).toFixed(2)).replace('.',',')])];
  download('pedidos-cancelados-marketplace.csv','﻿'+linhas.map(l=>l.map(q).join(';')).join('\r\n'))});
 addPage('cancelados','alert','Cancelados no marketplace',canceladosView,'Pedidos cancelados no Mercado Livre que ainda têm venda ou nota no Bling — só para consulta, fora das margens.','',()=>{});
+// ─────────── Custo das vendas canceladas (relatório) ───────────
+// Quanto os cancelamentos custam, por canal: pedidos cancelados (a regra única de Parametros.cancelado), o valor que
+// deixou de entrar, a tarifa e o frete que o marketplace reteve sem venda (tarifa acima do bruto) e a GNRE das notas
+// canceladas: paga (custo até a UF restituir), emitida ou no portal (não pagar) e cancelada a tempo (sem custo).
+// Só leitura: nada aqui cancela título, guia ou pedido (as ações ficam em Fiscal › DIFAL e GNRE).
+const cc={per:90,chave:'',lido:null,lendo:false,erro:''};
+const ccSoma=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const ccPlat=x=>{const p=String(x||'').trim();return !p||p.startsWith('Intermediador ')?'Sem plataforma':p};
+function ccIntervalo(per=cc.per){const h=hoje();if(per==='mes'){const m=typeof month==='string'?month:h.slice(0,7),[a,b]=m.split('-').map(Number);return [m+'-01',`${m}-${String(new Date(a,b,0).getDate()).padStart(2,'0')}`]}return [ccSoma(h,-(Number(per)-1)),h]}
+/** Notas canceladas no período (com a guia de cada uma), lidas da nuvem uma vez por período. */
+function ccCarregar(ini,fim){const C=window.Cloud;if(!C?.ws||typeof C.client?.from!=='function')return null;const k=C.ws+'|'+ini+'|'+fim;if(cc.chave===k)return cc.lido;
+ cc.chave=k;cc.lido=null;cc.erro='';cc.lendo=true;
+ C.client.from('difal_notas').select('chave,numero,emissao,uf,v_difal,v_fcp,plataforma,guia_id').eq('workspace_id',C.ws).eq('situacao','cancelada').gte('emissao',ini).lte('emissao',fim).limit(5000)
+  .then(async n=>{if(n?.error)throw n.error;const ids=[...new Set((n.data||[]).map(x=>x.guia_id).filter(Boolean))];let g={data:[]};
+   if(ids.length){g=await C.client.from('gnre_guias').select('id,uf,status,total,payable_id,vencimento').eq('workspace_id',C.ws).in('id',ids);if(g?.error)throw g.error}
+   if(cc.chave===k)cc.lido={notas:n.data||[],guias:g.data||[]}})
+  .catch(e=>{if(cc.chave===k)cc.erro=String(e?.message||e||'falha na leitura')}).finally(()=>{if(cc.chave===k)cc.lendo=false;if(typeof page==='string'&&page==='custocanc')try{render()}catch{}});
+ return null}
+/** O que a GNRE de uma nota cancelada custa: [chave, rótulo, valor que conta, o que fazer]. */
+function ccGnre(n,guias,payables){const v=Math.round(((Number(n.v_difal)||0)+(Number(n.v_fcp)||0))*100)/100;if(!n.guia_id)return ['sem','Sem guia',0,'—'];
+ const g=guias.get(n.guia_id),pg=g?.payable_id?payables.get(g.payable_id):null;
+ if(!g)return ['ver','Guia não encontrada',0,'Conferir em Fiscal › DIFAL e GNRE'];
+ if(g.status==='paga'||pg?.status==='pago'||Number(pg?.valorPago)>0)return ['paga','Paga',v,'Pedir a restituição do ICMS à UF (Fiscal › DIFAL e GNRE › Restituições)'];
+ if(g.status==='emitida')return ['emitida','Emitida, não pagar',v,'Não pague: cancele o título no contas a pagar'];
+ if(g.status==='enviada')return ['portal','No portal, não pagar',v,'Não pague a guia no banco'];
+ return ['cancelada','Guia cancelada a tempo',0,'Nada a fazer']}
+/** Os números do relatório (também usados pelo teste): por canal e as notas com guia. */
+function custoCancelamentos(ini,fim,dados){const canc=o=>window.Parametros?.cancelado?window.Parametros.cancelado(o):false,por=new Map(),linha=p=>{if(!por.has(p))por.set(p,{canal:p,pedidos:0,cancelados:0,valor:0,retido:0,gPaga:0,gNaoPagar:0,gEvitada:0,notas:0});return por.get(p)};
+ const itens=o=>(o.items||[]).reduce((s,i)=>s+(Number(i.qty)||0)*(Number(i.price)||0),0);
+ for(const o of db.orders||[]){if(o.date<ini||o.date>fim)continue;const r=linha(o.platform||'Sem plataforma');r.pedidos++;if(!canc(o))continue;r.cancelados++;
+  r.valor+=Math.max(itens(o),Number(o.gross)||0);r.retido+=Math.max(0,(Number(o.fee)||0)-Math.max(0,Number(o.gross)||0))}
+ const G=new Map((dados?.guias||[]).map(g=>[g.id,g])),P=new Map((db.payables||[]).map(p=>[p.id,p])),notas=[];
+ for(const n of dados?.notas||[]){const [sit,rot,v,acao]=ccGnre(n,G,P),r=linha(ccPlat(n.plataforma)),vv=Math.round(((Number(n.v_difal)||0)+(Number(n.v_fcp)||0))*100)/100;r.notas++;
+  if(sit==='paga')r.gPaga+=v;else if(sit==='emitida'||sit==='portal')r.gNaoPagar+=v;else if(sit==='cancelada')r.gEvitada+=vv;
+  if(n.guia_id)notas.push({numero:n.numero||'',chave:n.chave,emissao:n.emissao,uf:n.uf,plataforma:ccPlat(n.plataforma),v:vv,sit,rot,acao})}
+ const L=[...por.values()].filter(r=>r.cancelados||r.notas).map(r=>({...r,pct:r.pedidos?r.cancelados/r.pedidos*100:0,custo:r.retido+r.gPaga})).sort((a,b)=>b.custo-a.custo||b.cancelados-a.cancelados);
+ const ord={paga:0,emitida:1,portal:2,ver:3,cancelada:4};notas.sort((a,b)=>ord[a.sit]-ord[b.sit]||String(b.emissao).localeCompare(String(a.emissao)));
+ const T=L.reduce((t,r)=>{for(const k of ['pedidos','cancelados','valor','retido','gPaga','gNaoPagar','gEvitada','notas','custo'])t[k]+=r[k];return t},{pedidos:0,cancelados:0,valor:0,retido:0,gPaga:0,gNaoPagar:0,gEvitada:0,notas:0,custo:0});
+ T.pedidos=[...por.values()].reduce((s,r)=>s+r.pedidos,0);T.pct=T.pedidos?T.cancelados/T.pedidos*100:0;
+ return {L,notas,T}}
+function custoCancView(){const [ini,fim]=ccIntervalo(),dados=ccCarregar(ini,fim),nuvem=typeof window.Cloud?.client?.from==='function'&&!!window.Cloud?.ws,{L,notas,T}=custoCancelamentos(ini,fim,dados);
+ const p1=v=>`${v.toFixed(1).replace('.',',')}%`,dBR=d=>d?new Date(String(d).slice(0,10)+'T12:00:00').toLocaleDateString('pt-BR'):'—',rot=cc.per==='mes'?'mês selecionado':`últimos ${cc.per} dias`;
+ const aviso=!nuvem?'<div class="notice">A GNRE das notas canceladas vem da nuvem: entre na conta da empresa para ver essa parte. Os pedidos cancelados já estão abaixo.</div>':cc.erro?`<div class="notice red">Não deu para ler as notas canceladas: ${esc(cc.erro)}. <button class="small quiet" data-cc-ler>Tentar de novo</button></div>`:!dados?'<div class="notice">Lendo as notas canceladas e as guias…</div>':'';
+ const cls={paga:'bad',emitida:'warn',portal:'warn',ver:'warn',cancelada:'ok'};
+ return `<div class="notice"><b>Só para consulta.</b> Quanto os cancelamentos custaram (${esc(rot)}, ${dBR(ini)} a ${dBR(fim)}): a tarifa e o frete que o marketplace reteve sem a venda e a GNRE das notas canceladas. A mercadoria volta para o estoque e não entra no custo. Cancelar título ou guia é em Fiscal › DIFAL e GNRE e no contas a pagar.</div>${aviso}
+ <div class="segtabs" style="margin:0 0 12px">${[[30,'30 dias'],[90,'90 dias'],[180,'180 dias'],['mes','Mês selecionado']].map(([k,t])=>`<button class="${String(cc.per)===String(k)?'active':''}" data-cc-per="${k}">${t}</button>`).join('')}</div>
+ <div class="grid kpis4"><div class="card kpi"><span class="kpil">Pedidos cancelados</span><span class="kpiv">${nf(T.cancelados)}</span><span class="kpis">${p1(T.pct)} de ${nf(T.pedidos)} pedidos · ${money(T.valor)} que não entraram</span></div>
+ <div class="card kpi"><span class="kpil">Tarifa e frete retidos</span><span class="kpiv ${T.retido>0?'red':''}">${money(T.retido)}</span><span class="kpis">cobrados pelo marketplace sem a venda</span></div>
+ <div class="card kpi"><span class="kpil">GNRE paga de nota cancelada</span><span class="kpiv ${T.gPaga>0?'red':''}">${money(T.gPaga)}</span><span class="kpis">${T.gPaga>0?'pedir a restituição à UF':'nenhuma paga'}${T.gNaoPagar>0?` · <b class="red">${money(T.gNaoPagar)} a não pagar</b>`:''}</span></div>
+ <div class="card kpi"><span class="kpil">Custo dos cancelamentos</span><span class="kpiv ${T.custo>0?'red':''}">${money(T.custo)}</span><span class="kpis">retido + GNRE paga · ${money(T.gEvitada)} de GNRE evitada</span></div></div>
+ <div class="tablebox"><div class="tabletop"><div><h2>Por canal</h2><p class="caption">Cancelado: a regra única do sistema (Parâmetros › cancelamento). Retido: tarifa acima do bruto do pedido.</p></div><button class="small" data-cc-csv>${icon('download')} Exportar</button></div><div class="tablewrap"><table><thead><tr><th>Canal</th><th class="num">Pedidos</th><th class="num">Cancelados</th><th class="num">% cancelados</th><th class="num">Valor cancelado</th><th class="num">Tarifa e frete retidos</th><th class="num">GNRE paga</th><th class="num">GNRE a não pagar</th><th class="num">Custo</th></tr></thead><tbody>
+ ${L.map(r=>`<tr><td><strong>${esc(r.canal)}</strong></td><td class="num">${nf(r.pedidos)}</td><td class="num">${nf(r.cancelados)}</td><td class="num">${p1(r.pct)}</td><td class="num">${money(r.valor)}</td><td class="num ${r.retido>0?'red':''}">${money(r.retido)}</td><td class="num ${r.gPaga>0?'red':''}">${money(r.gPaga)}</td><td class="num">${money(r.gNaoPagar)}</td><td class="num"><strong>${money(r.custo)}</strong></td></tr>`).join('')||'<tr><td colspan="9" class="empty">Nenhum cancelamento no período.</td></tr>'}
+ ${L.length>1?`<tr><td><strong>Total</strong></td><td class="num">${nf(T.pedidos)}</td><td class="num">${nf(T.cancelados)}</td><td class="num">${p1(T.pct)}</td><td class="num">${money(T.valor)}</td><td class="num">${money(T.retido)}</td><td class="num">${money(T.gPaga)}</td><td class="num">${money(T.gNaoPagar)}</td><td class="num"><strong>${money(T.custo)}</strong></td></tr>`:''}</tbody></table></div></div>
+ <div class="tablebox"><div class="tabletop"><div><h2>Notas canceladas que tinham guia</h2><p class="caption">As pagas primeiro: o ICMS delas só volta com o pedido de restituição à UF.</p></div></div><div class="tablewrap"><table><thead><tr><th>NF</th><th>Emissão</th><th>UF</th><th>Plataforma</th><th class="num">DIFAL + FCP</th><th>Guia</th><th>O que fazer</th></tr></thead><tbody>
+ ${notas.map(n=>`<tr><td class="mono">${esc(String(n.numero||'').replace(/^0+/,'')||n.chave.slice(25,34).replace(/^0+/,''))}</td><td>${dBR(n.emissao)}</td><td>${esc(n.uf)}</td><td>${esc(n.plataforma)}</td><td class="num">${money(n.v)}</td><td><span class="badge ${cls[n.sit]||''}">${esc(n.rot)}</span></td><td class="caption">${esc(n.acao)}</td></tr>`).join('')||`<tr><td colspan="7" class="empty">${dados?'Nenhuma nota cancelada com guia no período.':nuvem?'Lendo…':'Sem a nuvem.'}</td></tr>`}</tbody></table></div></div>`}
+document.addEventListener('click',e=>{const per=e.target.closest('[data-cc-per]');if(per){const v=per.dataset.ccPer;cc.per=v==='mes'?'mes':Number(v);render();return}
+ if(e.target.closest('[data-cc-ler]')){cc.chave='';render();return}
+ if(!e.target.closest('[data-cc-csv]'))return;const [ini,fim]=ccIntervalo(),{L,notas}=custoCancelamentos(ini,fim,cc.lido),q=s=>/[;"\n]/.test(String(s))?'"'+String(s).replace(/"/g,'""')+'"':String(s),r2=v=>String((Number(v)||0).toFixed(2)).replace('.',',');
+ const linhas=[['Canal','Pedidos','Cancelados','% cancelados','Valor cancelado','Tarifa e frete retidos','GNRE paga','GNRE a não pagar','Custo'],...L.map(r=>[r.canal,r.pedidos,r.cancelados,r2(r.pct),r2(r.valor),r2(r.retido),r2(r.gPaga),r2(r.gNaoPagar),r2(r.custo)]),[],
+  ['NF','Chave','Emissão','UF','Plataforma','DIFAL + FCP','Guia','O que fazer'],...notas.map(n=>[n.numero,n.chave,String(n.emissao||'').slice(0,10).split('-').reverse().join('/'),n.uf,n.plataforma,r2(n.v),n.rot,n.acao])];
+ download(`custo-cancelamentos-${ini}-a-${fim}.csv`,'﻿'+linhas.map(l=>l.map(q).join(';')).join('\r\n'))});
+addPage('custocanc','alert','Custo dos cancelamentos',custoCancView,'Pedidos cancelados por canal com a tarifa e o frete retidos e a GNRE das notas canceladas (paga, a não pagar, evitada).','',()=>{});
+// ─────────── Repasse a menor e atrasado (relatório para reclamar) ───────────
+// Pedido do dono (16/12/2026): o que cada marketplace pagou a menos ou ainda não pagou, por canal, com o total e a lista
+// para abrir as reclamações. Recebido a menor: liberações vinculadas ao pedido somam menos que o líquido previsto (a
+// conciliação marca "Divergência"). Atrasado: nada recebido e a previsão de liberação (ou data + prazo do canal) vencida
+// há mais de 3 dias, como no alerta do servidor. Cancelados ficam fora. Só leitura; o vínculo e a baixa são na Conciliação.
+const rm={per:90};
+const RM_ATRASO=3;
+function repassesAReclamar(ini,fim,h=hoje()){const canc=o=>window.Parametros?.cancelado?window.Parametros.cancelado(o):false,pz=window.Fluxo?.prazos?.()||{},lim=ccSoma(h,-RM_ATRASO),por=new Map(),L=[];
+ const linha=p=>{if(!por.has(p))por.set(p,{canal:p,pedidos:0,menor:0,vMenor:0,atrasados:0,vAtraso:0});return por.get(p)};
+ for(const o of db.orders||[]){if(o.date<ini||o.date>fim||canc(o))continue;const r=linha(o.platform||'Sem canal');r.pedidos++;const liq=net(o),pg=paid(o);
+  if(pg>0&&pg<liq-0.01){const d=Math.round((liq-pg)*100)/100;r.menor++;r.vMenor+=d;L.push({id:o.id,canal:r.canal,data:o.date,nf:o.nf||'',liquido:liq,recebido:pg,valor:d,tipo:'menor',motivo:'Recebido a menor'});continue}
+  if(pg===0&&liq>0.01){const prev=o.due||(pz[o.platform]!=null?ccSoma(o.date,pz[o.platform]):'');if(prev&&prev<lim){const dias=Math.round((Date.parse(h)-Date.parse(prev))/864e5);r.atrasados++;r.vAtraso+=liq;L.push({id:o.id,canal:r.canal,data:o.date,nf:o.nf||'',liquido:liq,recebido:0,valor:liq,tipo:'atraso',previsao:prev,dias,motivo:`Atrasado ${dias} dias (previsto ${prev.split('-').reverse().join('/')})`})}}}
+ const C=[...por.values()].filter(r=>r.menor||r.atrasados).map(r=>({...r,vMenor:Math.round(r.vMenor*100)/100,vAtraso:Math.round(r.vAtraso*100)/100,total:Math.round((r.vMenor+r.vAtraso)*100)/100})).sort((a,b)=>b.total-a.total);
+ L.sort((a,b)=>b.valor-a.valor);return {C,L,T:{menor:C.reduce((s,r)=>s+r.menor,0),vMenor:C.reduce((s,r)=>s+r.vMenor,0),atrasados:C.reduce((s,r)=>s+r.atrasados,0),vAtraso:C.reduce((s,r)=>s+r.vAtraso,0),total:C.reduce((s,r)=>s+r.total,0)}}}
+function repasseMenorView(){const [ini,fim]=ccIntervalo(rm.per),{C,L,T}=repassesAReclamar(ini,fim),dBR=d=>new Date(d+'T12:00:00').toLocaleDateString('pt-BR');
+ return `<div class="notice"><b>Só para consulta.</b> Pedidos de ${dBR(ini)} a ${dBR(fim)} em que o marketplace pagou a menos que o líquido previsto ou ainda não pagou com a previsão vencida há mais de ${RM_ATRASO} dias. Use a lista para abrir a reclamação em cada canal; o vínculo e a baixa continuam na Conciliação. Cancelados ficam fora.</div>
+ <div class="segtabs" style="margin:0 0 12px">${[[30,'30 dias'],[90,'90 dias'],[180,'180 dias'],['mes','Mês selecionado']].map(([k,t])=>`<button class="${String(rm.per)===String(k)?'active':''}" data-rm-per="${k}">${t}</button>`).join('')}</div>
+ <div class="grid kpis4"><div class="card kpi"><span class="kpil">Recebido a menor</span><span class="kpiv ${T.vMenor>0?'red':''}">${money(T.vMenor)}</span><span class="kpis">${nf(T.menor)} pedido(s)</span></div>
+ <div class="card kpi"><span class="kpil">Repasse atrasado</span><span class="kpiv ${T.vAtraso>0?'red':''}">${money(T.vAtraso)}</span><span class="kpis">${nf(T.atrasados)} pedido(s) sem nada recebido</span></div>
+ <div class="card kpi"><span class="kpil">Total a reclamar</span><span class="kpiv ${T.total>0?'red':''}">${money(T.total)}</span><span class="kpis">${C.length} canal(is)</span></div>
+ <div class="card kpi"><span class="kpil">Maior caso</span><span class="kpiv">${L[0]?money(L[0].valor):'—'}</span><span class="kpis">${L[0]?esc(L[0].canal+' · pedido '+L[0].id):'nada a reclamar'}</span></div></div>
+ <div class="tablebox"><div class="tabletop"><div><h2>Por canal</h2><p class="caption">Recebido a menor: líquido previsto (bruto − tarifa) menos o que foi liberado e vinculado ao pedido.</p></div><button class="small" data-rm-csv>${icon('download')} Exportar</button></div><div class="tablewrap"><table><thead><tr><th>Canal</th><th class="num">Pedidos</th><th class="num">A menor</th><th class="num">Diferença</th><th class="num">Atrasados</th><th class="num">Valor atrasado</th><th class="num">A reclamar</th></tr></thead><tbody>
+ ${C.map(r=>`<tr><td><strong>${esc(r.canal)}</strong></td><td class="num">${nf(r.pedidos)}</td><td class="num">${nf(r.menor)}</td><td class="num red">${money(r.vMenor)}</td><td class="num">${nf(r.atrasados)}</td><td class="num red">${money(r.vAtraso)}</td><td class="num"><strong>${money(r.total)}</strong></td></tr>`).join('')||'<tr><td colspan="7" class="empty">Nada a reclamar no período.</td></tr>'}</tbody></table></div></div>
+ <div class="tablebox"><div class="tabletop"><div><h2>Pedidos</h2><p class="caption">Maiores valores primeiro${L.length>300?' · mostrando 300 de '+L.length+' (a exportação leva todos)':''}.</p></div></div><div class="tablewrap"><table><thead><tr><th>Pedido</th><th>Canal</th><th>Data</th><th>NF</th><th class="num">Líquido previsto</th><th class="num">Recebido</th><th class="num">A reclamar</th><th>Motivo</th></tr></thead><tbody>
+ ${L.slice(0,300).map(x=>`<tr><td class="mono">${esc(x.id)}</td><td>${esc(x.canal)}</td><td>${dBR(x.data)}</td><td class="mono">${esc(x.nf)||'—'}</td><td class="num">${money(x.liquido)}</td><td class="num">${money(x.recebido)}</td><td class="num red"><strong>${money(x.valor)}</strong></td><td><span class="badge ${x.tipo==='menor'?'bad':'warn'}">${esc(x.motivo)}</span></td></tr>`).join('')||'<tr><td colspan="8" class="empty">Nenhum pedido a reclamar.</td></tr>'}</tbody></table></div></div>`}
+document.addEventListener('click',e=>{const per=e.target.closest('[data-rm-per]');if(per){const v=per.dataset.rmPer;rm.per=v==='mes'?'mes':Number(v);render();return}
+ if(!e.target.closest('[data-rm-csv]'))return;const [ini,fim]=ccIntervalo(rm.per),{L}=repassesAReclamar(ini,fim),q=s=>/[;"\n]/.test(String(s))?'"'+String(s).replace(/"/g,'""')+'"':String(s),r2=v=>(Number(v)||0).toFixed(2).replace('.',',');
+ const linhas=[['Pedido','Canal','Data','NF','Líquido previsto','Recebido','A reclamar','Motivo'],...L.map(x=>[x.id,x.canal,x.data.split('-').reverse().join('/'),x.nf,r2(x.liquido),r2(x.recebido),r2(x.valor),x.motivo])];
+ download(`repasses-a-reclamar-${ini}-a-${fim}.csv`,'﻿'+linhas.map(l=>l.map(q).join(';')).join('\r\n'))});
+addPage('repassemenor','alert','Repasse a menor e atrasado',repasseMenorView,'O que cada marketplace pagou a menos ou ainda não pagou, por canal, com a lista para reclamar.','',()=>{});
+// ─────────── Fechamento do mês: o que falta (checklist) ───────────
+// Pedido do dono (16/12/2026): uma lista só, no Fechamento de vendas, com o que precisa estar resolvido antes de fechar
+// o mês e o clique que leva à tela que resolve. Os itens da nuvem (DIFAL por UF e GNRE sem título) são lidos uma vez por
+// mês; sem a nuvem, ficam como "sem a nuvem". "Pacote para o contador" exporta o checklist com os números. Só leitura.
+const fm={chave:'',dados:null};
+function fmNuvem(m){const C=window.Cloud;if(typeof C?.client?.rpc!=='function'||!C.ws)return null;const k=C.ws+'|'+m;if(fm.chave===k)return fm.dados;fm.chave=k;fm.dados=null;
+ Promise.all([C.client.rpc('difal_conferencia',{ws:C.ws,mes:m}),C.client.from('gnre_guias').select('id,total,uf,ambiente').eq('workspace_id',C.ws).eq('status','emitida').is('payable_id',null).limit(2000)])
+  .then(([c,g])=>{if(fm.chave!==k)return;const L=c?.error?null:(c?.data||[]),G=g?.error?null:(g?.data||[]).filter(x=>x.ambiente!=='homologacao');
+   fm.dados={conf:L&&L.map(r=>({...r,...(window.Difal?.conferirUf?.(r)||{fecha:true,motivos:[]})})),gnre:G}})
+  .catch(()=>{if(fm.chave===k)fm.dados={conf:null,gnre:null}}).finally(()=>{if(typeof page==='string'&&page==='closing')try{render()}catch{}});
+ return null}
+/** Os itens do fechamento de um mês: [{k, t, ok, n, valor, txt, nav}] (ok null = ainda lendo ou sem a nuvem). */
+function itensFechamento(m=month,nuv=fmNuvem(m)){const [a,b]=m.split('-').map(Number),ini=m+'-01',fim=`${m}-${String(new Date(a,b,0).getDate()).padStart(2,'0')}`,h=hoje(),ate=fim<h?fim:h;
+ const peds=(db.orders||[]).filter(o=>o.date>=ini&&o.date<=fim),canc=o=>window.Parametros?.cancelado?window.Parametros.cancelado(o):false;
+ const abertos=peds.filter(o=>!canc(o)&&status(o)!=='Conciliado'),semVinc=(db.receipts||[]).filter(r=>String(r.date).startsWith(m)&&!r.linkedOrder);
+ const rec=repassesAReclamar(ini,fim,h),mlCanc=peds.filter(o=>o.external?.ml_status==='cancelled'&&o.nf);
+ const venc=(db.payables||[]).filter(p=>['aberto','parcial'].includes(p.status)&&p.vencimento<=ate),vVenc=venc.reduce((s,p)=>s+Math.max(0,Number(p.valor)+Number(p.juros||0)-Number(p.desconto||0)-Number(p.valorPago||0)),0);
+ const banco=(db.bankTx||[]).filter(t=>String(t.data).startsWith(m)&&t.status==='pendente');
+ const cf=nuv?.conf,naoFecha=cf?cf.filter(r=>!r.fecha):null,gs=nuv?.gnre;
+ const I=[
+  {k:'conc',t:'Repasses conciliados',ok:!abertos.length&&!semVinc.length,n:abertos.length,txt:abertos.length||semVinc.length?`${abertos.length} pedido(s) em aberto ou com divergência · ${semVinc.length} liberação(ões) sem vínculo`:'todos os pedidos do mês conciliados',nav:'pending'},
+  {k:'repasse',t:'Repasse a menor e atrasado',ok:!(rec.T.total>0.004),n:rec.T.menor+rec.T.atrasados,valor:rec.T.total,txt:rec.T.total>0.004?`${money(rec.T.total)} a reclamar aos marketplaces`:'nada a reclamar',nav:'repassemenor'},
+  {k:'cancml',t:'Cancelados no marketplace com nota',ok:!mlCanc.length,n:mlCanc.length,txt:mlCanc.length?`${mlCanc.length} nota(s) a cancelar ou devolver no Bling`:'nenhum',nav:'cancelados'},
+  {k:'difal',t:'DIFAL do mês fecha por UF',ok:naoFecha?!naoFecha.length:null,n:naoFecha?.length||0,txt:!nuv?'lendo a conferência…':!cf?'sem a nuvem':naoFecha.length?`${naoFecha.length} de ${cf.length} UF(s) não fecham: ${naoFecha.slice(0,4).map(r=>r.uf).join(', ')}`:`${cf.length} UF(s), todas fecham`,nav:'difal',aba:'conferencia'},
+  {k:'gnre',t:'GNRE emitida com título no contas a pagar',ok:gs?!gs.length:null,n:gs?.length||0,valor:gs?gs.reduce((s,g)=>s+Number(g.total||0),0):0,txt:!nuv?'lendo as guias…':!gs?'sem a nuvem':gs.length?`${gs.length} guia(s) emitida(s) sem título · ${money(gs.reduce((s,g)=>s+Number(g.total||0),0))}`:'todas com título',nav:'difal',aba:'guias'},
+  {k:'pagar',t:'Contas a pagar do mês em dia',ok:!venc.length,n:venc.length,valor:vVenc,txt:venc.length?`${venc.length} título(s) vencido(s) até ${ate.split('-').reverse().join('/')} · ${money(vVenc)}`:'nada vencido em aberto',nav:'pagar'},
+  {k:'banco',t:'Extrato bancário conciliado',ok:!banco.length,n:banco.length,txt:banco.length?`${banco.length} movimento(s) do mês sem conciliar`:'todos os movimentos do mês conciliados',nav:'concbanco'}];
+ return I}
+function fechamentoChecklist(){const I=itensFechamento(),ok=I.filter(i=>i.ok===true).length,mesBR=new Date(month+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+ return `<div class="card" style="margin-top:18px"><div class="cardhead"><h2>Fechamento de ${esc(mesBR)}: o que falta</h2><span class="badge ${ok===I.length?'ok':'warn'}">${ok} de ${I.length} em dia</span></div>
+ ${I.map(i=>`<div class="listline"><span>${i.ok===true?'<span class="badge ok">OK</span>':i.ok===false?'<span class="badge warn">Falta</span>':'<span class="badge">…</span>'} <strong>${esc(i.t)}</strong><br><span class="caption">${esc(i.txt)}</span></span>${i.ok===false?`<button class="small" data-fm-ir="${esc(i.nav)}" ${i.aba?`data-fm-aba="${esc(i.aba)}"`:''}>Resolver</button>`:''}</div>`).join('')}
+ <div class="row" style="margin-top:14px"><button data-fm-csv>${icon('download')} Pacote para o contador</button><span class="caption">Checklist, a conferência do DIFAL por UF e os repasses a reclamar do mês, em planilha.</span></div></div>`}
+function fechamentoCsv(m=month){const I=itensFechamento(m),q=s=>/[;"\n]/.test(String(s))?'"'+String(s).replace(/"/g,'""')+'"':String(s),r2=v=>(Number(v)||0).toFixed(2).replace('.',',');
+ const [a,b]=m.split('-').map(Number),fim=`${m}-${String(new Date(a,b,0).getDate()).padStart(2,'0')}`,rec=repassesAReclamar(m+'-01',fim),cf=fm.dados?.conf||[];
+ const L=[['Fechamento de '+m],[],['Item','Situação','Detalhe'],...I.map(i=>[i.t,i.ok===true?'OK':i.ok===false?'Falta':'Sem dado',i.txt]),[],['DIFAL por UF','Devido','Em guia','Guias emitidas','Sem guia','Apuração mensal','Guia mensal','Pago por fora','Situação'],
+  ...cf.map(r=>[r.uf,r2(r.devido),r2(r.em_guia),r2(r.guias),r2(r.sem_guia),r2(r.mensal),r2(r.mensal_guia),r2(r.por_fora),r.fecha?'Fecha':'Não fecha: '+(r.motivos||[]).join(' · ')]),[],
+  ['Repasses a reclamar','Canal','Data','Líquido previsto','Recebido','A reclamar','Motivo'],...rec.L.map(x=>[x.id,x.canal,x.data.split('-').reverse().join('/'),r2(x.liquido),r2(x.recebido),r2(x.valor),x.motivo])];
+ return '﻿'+L.map(l=>l.map(q).join(';')).join('\r\n')}
+document.addEventListener('click',e=>{const ir=e.target.closest('[data-fm-ir]');if(ir){if(ir.dataset.fmAba)window.Difal?.abrirAba?.(ir.dataset.fmAba);navigate(ir.dataset.fmIr);return}
+ if(e.target.closest('[data-fm-csv]'))download(`fechamento-${month}.csv`,fechamentoCsv())});
+window.FechamentoMes={itens:itensFechamento,html:fechamentoChecklist,csv:fechamentoCsv};
+window.Vendas=Object.assign(window.Vendas||{},{custoCancelamentos,ccGnre,repassesAReclamar});
 window.TopoVendas=topoVendas;
 // Venda direta e B2B ficam fora: a faixa mostra números dos marketplaces, e essas telas têm os próprios indicadores.
 const TOPO_VENDAS=new Set(['metas','margem','raiox','anuncios','concorrencia','faturamento','reconcile','closing','produtos','estados','clientes']);

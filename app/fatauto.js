@@ -45,7 +45,7 @@ function view(){if(nfeEmEspera())return NfeEspera.aviso();if(!window.Cloud?.ws)r
      <label>Máximo por dia<input type="number" min="1" data-fa-campo="limite_dia" value="${esc(c.limite_dia||400)}" style="width:100px" ${pode?'':'disabled'}></label>
      <label>Por rodada<input type="number" min="1" max="60" data-fa-campo="por_rodada" value="${esc(c.por_rodada||30)}" style="width:90px" ${pode?'':'disabled'}></label>
      <label>Valor máximo do pedido<input type="number" min="1" data-fa-campo="valor_max" value="${esc(c.valor_max||5000)}" style="width:120px" ${pode?'':'disabled'}></label></div>
-    <label class="check-l"><input type="checkbox" class="check" data-fa-gnre ${c.gnre?'checked':''} ${pode?'':'disabled'}> GNRE sozinha: gerar e transmitir as guias das notas novas nas UFs sem inscrição (o pagamento continua pelo arquivo do banco)</label>
+    <label class="check-l"><input type="checkbox" class="check" data-fa-gnre ${c.gnre?'checked':''} ${pode?'':'disabled'}> GNRE sozinha: gerar e transmitir as guias das notas nas UFs sem inscrição, no dia seguinte à emissão (o pagamento continua pelo arquivo do banco)</label>
    </div></section>
   <section class="card"><h2>Antes de ligar em produção</h2><ul class="fa-check">
    ${ck(prodNfe,'NF-e do Jarvis em produção','Fiscal › Regras › Configuração da NF-e')}

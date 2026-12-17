@@ -45,6 +45,10 @@ export const OPCOES_OFUSCACAO = Object.freeze({
   stringArray: true,
   stringArrayEncoding: ['base64'],
   stringArrayThreshold: 0.75,
+  // Sem os apelidos locais do decodificador (17/12/2026): com eles o ofuscador declarava, dentro de uma função, um apelido
+  // com o mesmo nome curto de um global do app (ex.: `const db=cW` no salvarFiscal do difal.js), e a função passava a
+  // gravar no apelido em vez do `db` (a configuração da GNRE automática e do CEP do emitente não era salva no site).
+  stringArrayWrappersCount: 0,
   reservedStrings: ['^JarvisAutoria'], // os ganchos da autoria (JarvisAutoria, JarvisAutoriaRodape) ficam legíveis e verificáveis
   transformObjectKeys: false,  // mantém as chaves de objeto (importmap, APIs entre arquivos)
   unicodeEscapeSequence: false,
