@@ -8,7 +8,8 @@ const TI=window.TableImport={
  // Número em formato brasileiro ou internacional. "1.234,56D" → 1234.56; "1.234,56C" ou "(1.234,56)" → -1234.56.
  num(v){if(typeof v==='number')return v;let s=String(v??'').trim();if(!s)return 0;let sign=1;if(/^\(.*\)$/.test(s)){sign=-1;s=s.slice(1,-1)}const dc=s.match(/\s*([DC])$/i);if(dc){if(dc[1].toUpperCase()==='C')sign*=-1;s=s.slice(0,-1).trim()}if(s.endsWith('-')){sign*=-1;s=s.slice(0,-1)}s=s.replace(/R\$|\s/g,'');if(/^-/.test(s)){sign*=-1;s=s.slice(1)}if(/^\d{1,3}(\.\d{3})*(,\d+)?$/.test(s)||/^\d+,\d+$/.test(s))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s))s=s.replace(/,/g,'');const n=Number(s);return Number.isFinite(n)?sign*n:0},
  date(v){const s=dateValue(v);return /^\d{4}-\d{2}-\d{2}$/.test(s)?s:''},
- open(opts){st={...opts,rows:null,header:0,workbook:null,sheet:'',file:'',map:{},msg:''};paint()},
+ // opts.arquivo: abre já lendo o arquivo (Competência › vários arquivos)
+ open(opts){st={...opts,rows:null,header:0,workbook:null,sheet:'',file:'',map:{},msg:''};paint();if(opts.arquivo)read(opts.arquivo)},
 };
 
 function paint(){if(!st)return;const f=st.fields,h=st.rows?st.rows[st.header]||[]:[];

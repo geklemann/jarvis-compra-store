@@ -555,3 +555,6 @@ aside .menu{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin}
 /* Números dentro de botões com largura fixa: "Baixar 1" e "Baixar 8" ocupam o mesmo espaço, e a fileira de botões não
    quebra em outro ponto (fazendo a tabela pular) ao marcar uma linha. */
 button,.btn{font-variant-numeric:tabular-nums}.nfix{display:inline-block;min-width:2ch;text-align:center}
+
+/* Competência › soltar vários arquivos no cartão dos arquivos do mês */
+.ctarquivos.soltando{outline:2px dashed var(--accent);outline-offset:-6px}
