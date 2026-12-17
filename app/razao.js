@@ -165,7 +165,7 @@ function paintProg(){const p=st?.prog;if(!p)return;const pc=p.total?Math.round(p
 function cargaDe(V,s,extra={}){const x=V.resumo;return {competencia:s.competencia,arquivo:s.nome,layout:s.R.layout,contas:x.contas,lancamentos:x.lancamentos,total_debito:x.debito,total_credito:x.credito,
  contas_resumo:M.resumoContas(V),validacao:{ok:x.ok,erros:x.erros,avisos:x.avisos,texto:M.textoResumo(V),naoEntendidas:x.naoEntendidas,fecho:x.fecho,contasQueNaoFecham:x.contasQueNaoFecham,
   empresa:s.R.empresa||'',periodo:s.R.periodo||null,problemas:V.problemas.filter(p=>p.grav==='erro').slice(0,50).map(p=>p.texto)},criado_em:new Date().toISOString(),criado_por_email:window.Cloud?.session?.user?.email||'',...extra}}
-async function confirmar(){const s=st;if(!s?.R||!s.V)return;if(!/^\d{4}-\d{2}$/.test(s.competencia))return toast('Escolha a competência.');if(!s.V.resumo.ok&&!s.comErros)return toast('Marque que conferiu as diferenças para gravar assim mesmo.');
+async function confirmar(){const s=st;if(!s?.R||!s.V)return;if(!/^\d{4}-\d{2}$/.test(s.competencia))return toast('Escolha a competência.');if(window.Competencia?.fechada(s.competencia))return toast(`A competência ${mesRot(s.competencia)} está fechada: reabra (com o motivo) para importar outro razão.`);if(!s.V.resumo.ok&&!s.comErros)return toast('Marque que conferiu as diferenças para gravar assim mesmo.');
  const linhas=M.paraBanco(s.R,s.competencia),V=s.V,comp=s.competencia;s.fase='gravando';s.prog={feito:0,total:linhas.length,etapa:'Preparando…'};paint();
  try{let carga;
   if(nuvem()){carga=await gravarNuvem(s,linhas)}

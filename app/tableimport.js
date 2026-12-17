@@ -30,7 +30,7 @@ function paint(){if(!st)return;const f=st.fields,h=st.rows?st.rows[st.header]||[
 }
 function mapped(){const h=st.header;return st.rows.slice(h+1).filter(r=>r.some(v=>String(v).trim())).map(r=>Object.fromEntries(st.fields.map(x=>[x.key,st.map[x.key]>=0?String(r[st.map[x.key]]??'').trim():''])))}
 function sheetRows(){const s=st.workbook.Sheets[st.sheet];return XLSX.utils.sheet_to_json(s,{header:1,raw:false,defval:'',blankrows:false})}
-async function read(file){if(!file)return;st.file=file.name;st.msg='Lendo arquivo…';st.rows=null;st.workbook=null;paint();
+async function read(file){if(!file)return;st.file=file.name;st.arquivo=file;st.msg='Lendo arquivo…';st.rows=null;st.workbook=null;paint();
  try{if(file.size>25*1024*1024)throw Error('Arquivo acima de 25 MB.');const ext=file.name.split('.').pop().toLowerCase();
   if(['xlsx','xls','ods'].includes(ext)){st.workbook=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false,sheetRows:60002});st.sheet=st.workbook.SheetNames[0];st.rows=sheetRows()}
   else if(ext==='pdf'){const txt=await extractPDF(await file.arrayBuffer(),(n,t)=>{st.msg=`Lendo PDF: página ${n} de ${t}…`});st.rows=parseDelimited(txt,';')}
@@ -46,5 +46,5 @@ async function read(file){if(!file)return;st.file=file.name;st.msg='Lendo arquiv
 
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-ti]');if(!b||!st)return;
  const miss=st.fields.filter(x=>x.required&&!(st.map[x.key]>=0));if(miss.length)return toast('Relacione: '+miss.map(x=>x.label).join(', '));
- const rows=mapped(),cb=st.onConfirm,meta={file:st.file};st=null;closeModal();cb(rows,meta)});
+ const rows=mapped(),cb=st.onConfirm,meta={file:st.file,arquivo:st.arquivo||null,cabecalho:st.rows.slice(0,st.header)};st=null;closeModal();cb(rows,meta)});
 })();

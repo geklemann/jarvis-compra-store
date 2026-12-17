@@ -230,6 +230,10 @@ window.addEventListener('focus',relerSettings);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')relerSettings()});
 function schedule(){if(!Cloud.ws)return;Cloud.state='pending';paintStatus();clearTimeout(flushTimer);flushTimer=setTimeout(flush,700)}
 Cloud.flush=flush;
+// O que uma função do banco já gravou (o balancete da Competência, web/competencia.js): a sincronização passa a saber que
+// essas linhas estão no banco como estão na tela, para não reenviar (nem apagar de novo) o que a função já trocou.
+Cloud.jaGravado=(k,ids)=>{const m=maps[k];if(!m)return;const cur=new Map(listOf[k]().map(x=>[x[m.key],x]));snap[k]=snap[k]||new Map();
+ for(const id of ids){const x=cur.get(id);if(x)snap[k].set(id,JSON.stringify(m.toRow(x)));else snap[k].delete(id)}};
 
 // Em modo nuvem, save() agenda a gravação incremental em vez de usar o localStorage.
 save=function(){if(!Cloud.ws)return false;schedule();return true};
