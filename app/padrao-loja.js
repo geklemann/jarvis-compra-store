@@ -27,13 +27,13 @@ const TELAS_CAP={
  'conciliacao':'reconcile faturamento closing',
  'vendas':'dashboard metas produtos estados clientes vendadireta b2b receber cancelados',
  'margem-e-precos':'custoproduto regrasvenda ajustes canais formacao margem promocao concorrencia anuncios rentabilidade catalogo',
- 'financeiro':'pagar lancamento compras sispag tesouraria concbanco fluxo fornecedores cadcontas categorias centros fixas agenda',
+ 'financeiro':'pagar finsolic lancamento compras sispag tesouraria concbanco fluxo fornecedores cadcontas categorias centros fixas agenda',
  'estoque-e-compras':'estoque estcompras pedcompra estparado sazonal travaestoque chegada conferencia inventario movestoque separacao importacoes impitens imppag impcontratos impsolic',
  'fiscal':'nfconfig parametros nfemitir nfnotas nfdevolucao difal nfrecebidas',
  'atendimento-e-crm':'atendimento devolucoes cx crm crmclientes crmacoes crmreguas crmfases crmgeo crmprodutos cxequipe',
  'orcamento-e-resultado':'orcvisao orcpremissas orcreceitas orcdespesas orcpessoal orcinvest orcdre orccaixa orcamento contabil contabauto fechcontab planocontas',
  'folha-e-ponto':'folhapainel pscolab psprolabore folha psferias psresc psesocial ponto',
- 'relatorios-ia-auditoria':'reports relfin relshopee diagnostico alertasrel ai history auditoria suporte bolso saldosreceber'};
+ 'relatorios-ia-auditoria':'reports relfin relshopee diagnostico alertasrel ai history auditoria suporte bolso saldosreceber custocanc repassemenor'};
 const CAP_DA_TELA={};for(const [slug,l] of Object.entries(TELAS_CAP))for(const t of l.split(' '))CAP_DA_TELA[t]=slug;
 // A Academia e os avisos da Central são só do site da GK: vêm de padrao-loja-gk.js (SO_DA_GK, fora do build da
 // instância). Sem ele (a instância), o F1 fica sem o link da Academia e sem os avisos.

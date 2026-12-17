@@ -10,7 +10,7 @@
 //      o fecho com o balancete do mesmo mês, se já importado;
 //   3. grava só depois do "Confirmar", em blocos, com barra de progresso, trocando o razão do mesmo mês de uma vez (as
 //      funções contab_razao_* da migração 20261204110000_contab_razao.sql) e guarda o arquivo original no espaço
-//      "contabil" (Documentos do mês). O resumo por conta vai para as linhas "razão" da DRE (db.accLines), que a DRE usa
+//      "contabil" (aba Competência). O resumo por conta vai para as linhas "razão" da DRE (db.accLines), que a DRE usa
 //      quando o mês ainda não tem balancete.
 // Modo local e demonstração: o razão fica só nesta sessão (o navegador não guarda dezenas de milhares de linhas).
 (()=>{
@@ -147,7 +147,7 @@ function contasHtml(){const V=st.V,lista=V.contas.slice().sort((a,b)=>(a.ok?1:0)
 function problemasHtml(){const P=st.V.problemas,ord={erro:0,aviso:1,info:2};const l=P.slice().sort((a,b)=>ord[a.grav]-ord[b.grav]);
  if(!l.length)return '<div class="empty">Nenhum problema: todas as contas fecham, o saldo bate linha a linha e os totais conferem.</div>';
  return `<div class="tablewrap" style="max-height:56vh"><table><tbody>${l.slice(0,600).map(p=>`<tr><td><span class="badge ${p.grav==='erro'?'bad':p.grav==='aviso'?'warn':'info'}">${p.grav==='erro'?'Diferença':p.grav==='aviso'?'Aviso':'Informação'}</span></td><td style="white-space:normal">${esc(p.texto)}</td><td>${p.k!=null?`<button class="small quiet" data-rz-verconta="${p.k}">Ver a conta</button>`:''}</td></tr>`).join('')}</tbody></table></div>${l.length>600?`<p class="caption">Mostrando 600 de ${l.length}.</p>`:''}`}
-function fechoHtml(F,R){if(F.semBalancete)return `<div class="empty">O balancete de ${esc(mesRot(st?.competencia||ui.m))} ainda não foi importado. Importe o balancete em Documentos do mês: o fecho aparece aqui e na aba Razão.</div>`;
+function fechoHtml(F,R){if(F.semBalancete)return `<div class="empty">O balancete de ${esc(mesRot(st?.competencia||ui.m))} ainda não foi importado. Importe o balancete em DRE e Contabilidade › Competência: o fecho aparece aqui, na aba Razão e na conferência do mês.</div>`;
  const modo=F.modo==='classificacao'?'pela classificação (somando as contas analíticas de mesma classificação)':'pelo código reduzido';
  return `<p class="caption">Ligação ${modo}: ${F.fecham} de ${F.comparadas} conta(s) fecham.</p>
  ${F.diferencas.length?`<h3 style="margin:12px 0 6px">Com diferença (${F.diferencas.length})</h3><div class="tablewrap"><table><thead><tr><th>Conta</th><th class="num">Razão</th><th class="num">Balancete</th><th class="num">Diferença</th><th>Por quê</th></tr></thead><tbody>${F.diferencas.map(d=>`<tr><td>${esc(d.codigo)} · ${esc(d.nome)}</td><td class="num">${brl(d.razao)}</td><td class="num">${brl(d.balancete)}</td><td class="num red">${brl(d.dif)}</td><td style="white-space:normal">${esc(d.texto)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="caption green">Nenhuma diferença de saldo entre o razão e o balancete.</p>'}
@@ -170,7 +170,7 @@ async function confirmar(){const s=st;if(!s?.R||!s.V)return;if(!/^\d{4}-\d{2}$/.
  try{let carga;
   if(nuvem()){carga=await gravarNuvem(s,linhas)}
   else{carga=cargaDe(V,s,{id:uid(),status:'ativa',concluido_em:new Date().toISOString()});local.set(comp,{carga,linhas});s.prog.feito=linhas.length;paintProg()}
-  // a DRE usa o resumo por conta quando o mês não tem balancete; o arquivo fica em Documentos do mês
+  // a DRE usa o resumo por conta quando o mês não tem balancete; o arquivo fica na aba Competência
   db.accLines=(db.accLines||[]).filter(l=>!(l.month===comp&&l.kind==='razao')).concat(M.linhasDRE(V,comp));
   const doc={id:`razao-arquivo-${comp}`,month:comp,tipo:'razao',nome:s.nome,size:s.file?.size||null,time:new Date().toISOString(),path:carga.arquivo_path||null};
   const velho=(db.accDocs||[]).find(d=>d.id===doc.id);if(velho?.path&&velho.path!==doc.path&&nuvem())Cloud.client.storage.from('contabil').remove([velho.path]).catch?.(()=>{});
@@ -199,7 +199,7 @@ function info(m){if(!nuvem())return {carga:local.get(m)?.carga||null,carregando:
 async function carregar(m){const ws=Cloud.ws;try{const {data,error}=await Cloud.client.from('contab_razao_cargas').select('*').eq('workspace_id',ws).eq('competencia',m).eq('status','ativa').limit(1);if(error)throw error;
   cache.set(m,{carga:data?.[0]||null,carregando:false})}catch(e){cache.set(m,{carga:null,carregando:false,erro:e.message||String(e)})}
  if(Cloud.ws===ws&&typeof page==='string'&&page==='contabil')render()}
-/** Lançamentos do razão gravado do mês (para Documentos do mês). null = sem razão novo (vale a contagem antiga). */
+/** Lançamentos do razão gravado do mês (para a aba Competência). null = sem razão novo (vale a contagem antiga). */
 function lancamentos(m){const x=info(m);return x.carga?Number(x.carga.lancamentos)||0:null}
 function filtroAtual(){return {conta:ui.conta,de:ui.de,ate:ui.ate,centro:ui.centro.trim(),busca:ui.busca.trim()}}
 const COLS='linha,conta,classificacao,conta_nome,data,numero,historico,contrapartida,contrapartida_classificacao,centro,debito,credito,saldo,linha_origem';
@@ -218,14 +218,14 @@ function buscarPagina(m,carga){const f=filtroAtual(),chave=JSON.stringify([m,car
 function view(m){ui.m=m;const x=info(m),c=x.carga;
  if(x.carregando)return '<div class="empty">Carregando o razão…</div>';
  if(x.erro)return `<div class="notice">Não foi possível abrir o razão: ${esc(x.erro)}</div>`;
- if(!c)return `<div class="empty">Nenhum razão importado em ${esc(mesRot(m))}.<br><button class="primary small" style="margin-top:12px" data-rz="importar">${icon('upload')} Importar razão</button>${(db.accLines||[]).some(l=>l.month===m&&l.kind==='razao')?'<p class="caption">Há linhas de razão da importação antiga neste mês (só os totais na DRE). Importe de novo para conferir e consultar lançamento a lançamento.</p>':''}</div>`;
+ if(!c)return `<div class="empty">Ainda não há razão de ${esc(mesRot(m))} para consultar.<br>Os arquivos do escritório entram na aba Competência.<br><button class="primary small" style="margin-top:12px" data-g-tab="cont:competencia">Abrir Competência</button>${(db.accLines||[]).some(l=>l.month===m&&l.kind==='razao')?'<p class="caption">Há linhas de razão da importação antiga neste mês (só os totais na DRE). Importe de novo em Competência para conferir e consultar lançamento a lançamento.</p>':''}</div>`;
  const v=c.validacao||{},contas=c.contas_resumo||[],F=fechoAgora(m,contas);
  buscarPagina(m,c);
  const r=ui.res||{linhas:[],total:0,carregando:true},pags=Math.max(1,Math.ceil((r.total||0)/PAG));
  return `<div class="notice"><strong>Razão de ${esc(mesRot(m))}</strong> · ${esc(c.arquivo||'')} · importado ${c.concluido_em||c.criado_em?'em '+esc(new Date(c.concluido_em||c.criado_em).toLocaleString('pt-BR')):''}${c.criado_por_email?' por '+esc(c.criado_por_email):''}.<br>${esc(v.texto||`${c.contas} contas, ${c.lancamentos} lançamentos`)}.${v.ok===false?' <span class="badge bad">Gravado com diferenças</span>':' <span class="badge ok">Conferido</span>'}${nuvem()?'':' <span class="badge warn">Só nesta sessão (modo local)</span>'}</div>
  <div class="grid metrics">${MET('Contas',Number(c.contas).toLocaleString('pt-BR'))}${MET('Lançamentos',Number(c.lancamentos).toLocaleString('pt-BR'))}${MET('Débitos',brl(c.total_debito))}${MET('Créditos',brl(c.total_credito),M.igual(c.total_debito,c.total_credito)?'iguais aos débitos':'diferença '+brl(c.total_debito-c.total_credito),M.igual(c.total_debito,c.total_credito)?'':'red')}</div>
  <div class="card" style="margin-bottom:18px"><div class="cardhead"><h2>Fecho com o balancete de ${esc(mesRot(m))}</h2>${F.semBalancete?'<span class="badge warn">Sem balancete</span>':F.diferencas.length||F.soNoBalancete.some(x=>x.grav==='erro')?'<span class="badge bad">Não fecha</span>':'<span class="badge ok">Fecha</span>'}</div>${fechoHtml(F,null)}</div>
- <div class="tablebox" style="margin-bottom:18px"><div class="tabletop"><h2>Lançamentos</h2><div class="row wrap"><button class="small" data-rz="exportar-xlsx" ${ui.exportando?'disabled':''}>${icon('download')} Excel</button><button class="small" data-rz="exportar-csv" ${ui.exportando?'disabled':''}>${icon('download')} CSV</button><button class="small primary" data-rz="importar">${icon('upload')} Importar de novo</button></div></div>
+ <div class="tablebox" style="margin-bottom:18px"><div class="tabletop"><h2>Lançamentos</h2><div class="row wrap"><button class="small" data-rz="exportar-xlsx" ${ui.exportando?'disabled':''}>${icon('download')} Excel</button><button class="small" data-rz="exportar-csv" ${ui.exportando?'disabled':''}>${icon('download')} CSV</button><button class="small" data-g-tab="cont:competencia">Importar de novo em Competência</button></div></div>
  <div class="filters" style="padding:0 20px"><select data-rz-cconta aria-label="Conta" style="max-width:340px"><option value="">Todas as contas</option>${contas.map(x=>{const cod=x.reduzido||x.classificacao;return `<option value="${esc(cod)}" ${ui.conta===cod?'selected':''}>${esc([x.reduzido,x.classificacao,x.nome].filter(Boolean).join(' · ').slice(0,70))}</option>`}).join('')}</select>
  <input type="date" data-rz-cde value="${esc(ui.de)}" aria-label="De"><input type="date" data-rz-cate value="${esc(ui.ate)}" aria-label="Até"><input data-rz-ccentro value="${esc(ui.centro)}" placeholder="Centro de custo" aria-label="Centro de custo" style="max-width:160px"><input type="search" data-rz-cbusca value="${esc(ui.busca)}" placeholder="Histórico, número ou contrapartida…" aria-label="Buscar"><button class="small quiet" data-rz="limpar-filtros">Limpar</button></div>
  ${r.erro?`<div class="notice" style="margin:0 20px 12px">Não foi possível buscar: ${esc(r.erro)}</div>`:''}

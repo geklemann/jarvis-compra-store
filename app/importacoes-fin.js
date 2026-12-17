@@ -23,6 +23,8 @@ const quem=()=>window.Cloud?.session?.user?.email||'—';
 const euId=()=>window.Cloud?.session?.user?.id||null;
 const nuvem=()=>!!(window.Cloud?.client&&window.Cloud?.ws);
 const ehDono=()=>(window.Cloud?.role||'owner')==='owner';
+// Responsável pelo financeiro: o administrador ou quem grava no financeiro (a mesma regra de solic_pagamento_acao).
+const ehResp=()=>ehDono()||!!window.Acesso?.permite?.(['owner','financeiro'],['financeiro:w']);
 const novoId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const podeGravar=()=>(window.Acesso?window.Acesso.permite(['owner','member','estoque','financeiro'],['estoque:w','financeiro:w']):['owner','member','estoque','financeiro'].includes(window.Cloud?.role||'owner'))&&!window.Perfis?.somenteLeitura?.(page);
 const MOEDAS=['USD','CNY','EUR','BRL'];
@@ -78,19 +80,29 @@ function csvContratos(cts,processos){const cel=v=>{const s=String(v??'');return 
  return '﻿'+linhas.map(l=>l.map(cel).join(';')).join('\n')}
 
 // ═════════════ 2. Solicitações: regras ═════════════
-const SOL_ST={pendente:['Aguardando o administrador','warn'],aprovada:['Aprovada · a pagar','info'],paga:['Paga','ok'],recusada:['Recusada','bad'],cancelada:['Cancelada','']};
-const ACAO_TXT={solicitada:'pediu o pagamento',comentar:'escreveu',cancelar:'cancelou',aprovar:'aprovou',recusar:'recusou',pagar:'registrou o pagamento'};
-function validarSol(s){const e=[];if(!String(s.descricao||'').trim())e.push('Descreva o pagamento.');if(!(num(s.valor)>0))e.push('Informe o valor (maior que zero).');if(!MOEDAS.includes(s.moeda||'BRL'))e.push('Moeda inválida.');return e}
-/** A mesma regra do banco (solic_pagamento_acao): quem pode fazer cada ação numa solicitação. */
-function podeAcao(s,acao,{dono=false,eu=null}={}){const aberta=['pendente','aprovada'].includes(s.status);
- if(acao==='comentar')return true;if(acao==='cancelar')return aberta&&(dono||(!!eu&&s.solicitante_id===eu));
- if(acao==='aprovar')return dono&&s.status==='pendente';if(acao==='recusar'||acao==='pagar')return dono&&aberta;return false}
+const SOL_ST={pendente:['Aguardando aprovação','warn'],aprovada:['Aprovada · a pagar','info'],paga:['Paga','ok'],recusada:['Recusada','bad'],cancelada:['Cancelada','']};
+const ACAO_TXT={solicitada:'pediu o pagamento',comentar:'escreveu',cancelar:'cancelou',aprovar:'aprovou',recusar:'recusou',pagar:'registrou o pagamento',titulo:'lançou no contas a pagar'};
+const FORMAS={pix:'Pix',boleto:'Boleto',transferencia:'Transferência (TED)',cartao:'Cartão',dinheiro:'Dinheiro',outro:'Outra'};
+const DADOS_PH={pix:'Chave Pix (CPF/CNPJ, e-mail, celular ou aleatória)',boleto:'Linha digitável do boleto',transferencia:'Banco, agência e conta (e o titular, se for outro)',cartao:'Final do cartão / como pagar',dinheiro:'Com quem fica o dinheiro',outro:'Como pagar'};
+function validarSol(s){const e=[];if(!String(s.descricao||'').trim())e.push('Descreva o pagamento.');if(!(num(s.valor)>0))e.push('Informe o valor (maior que zero).');if(!MOEDAS.includes(s.moeda||'BRL'))e.push('Moeda inválida.');
+ if(s.origem==='financeiro'){if(!String(s.favorecido||'').trim())e.push('Informe para quem pagar (o favorecido).');if(!s.vencimento)e.push('Informe até quando pagar (o vencimento).');if(!FORMAS[s.forma_pagamento])e.push('Escolha a forma de pagamento.');
+  else if(['pix','boleto','transferencia'].includes(s.forma_pagamento)&&!String(s.dados_pagamento||'').trim())e.push(`Informe os dados para pagar (${FORMAS[s.forma_pagamento]}).`);
+  const doc=String(s.favorecido_doc||'').replace(/\D/g,'');if(doc&&doc.length!==11&&doc.length!==14)e.push('O CPF/CNPJ do favorecido está incompleto.')}
+ return e}
+/** A mesma regra do banco (solic_pagamento_acao): quem pode fazer cada ação numa solicitação. resp = o administrador
+ *  ou quem grava no financeiro; quem não é administrador não aprova, não lança nem paga o próprio pedido. */
+function podeAcao(s,acao,{dono=false,eu=null,resp=dono}={}){const aberta=['pendente','aprovada'].includes(s.status),meu=!!eu&&s.solicitante_id===eu,r=dono||resp,conf=r&&(dono||!meu);
+ if(acao==='comentar')return true;if(acao==='cancelar')return aberta&&(dono||meu);
+ if(acao==='aprovar')return conf&&s.status==='pendente';if(acao==='recusar')return r&&aberta;if(acao==='pagar')return conf&&aberta;
+ if(acao==='titulo')return conf&&s.status==='aprovada'&&!s.payable_id&&(s.moeda||'BRL')==='BRL';return false}
 /** Avisos do sino: para o administrador, as pendentes (e as aprovadas a pagar); para quem pediu, as respondidas de hoje. */
-function avisosSol(lista,{dono=false,eu=null}={},d=hoje()){const L=lista||[],out=[];
- if(dono){const p=L.filter(s=>s.status==='pendente'),a=L.filter(s=>s.status==='aprovada'),urg=p.filter(s=>s.prioridade==='urgente').length;
-  if(p.length)out.push([urg?'bad':'warn','wallet',`${p.length} solicitação(ões) de pagamento para você${urg?` · ${urg} urgente(s)`:''}`,somaTxt(p),'impsolic']);
-  if(a.length)out.push(['info','wallet',`${a.length} pagamento(s) aprovado(s) a registrar`,somaTxt(a),'impsolic'])}
- else{const r=L.filter(s=>s.solicitante_id===eu&&['aprovada','recusada','paga'].includes(s.status)&&String(s.respondido_em||'').slice(0,10)===d);if(r.length)out.push(['info','wallet',`${r.length} solicitação(ões) sua(s) respondida(s) hoje`,r.map(s=>SOL_ST[s.status][0]).join(' · '),'impsolic'])}
+function avisosSol(lista,{dono=false,eu=null,resp=dono}={},d=hoje()){const L=lista||[],out=[],tela=X=>X.some(s=>s.origem==='financeiro')?'finsolic':'impsolic';
+ const minhasResp=()=>{const r=L.filter(s=>s.solicitante_id===eu&&['aprovada','recusada','paga'].includes(s.status)&&String(s.respondido_em||'').slice(0,10)===d);if(r.length)out.push(['info','wallet',`${r.length} solicitação(ões) sua(s) respondida(s) hoje`,r.map(s=>SOL_ST[s.status][0]).join(' · '),tela(r)])};
+ if(dono||resp){const P=L.filter(s=>dono||s.solicitante_id!==eu),p=P.filter(s=>s.status==='pendente'),a=P.filter(s=>s.status==='aprovada'),urg=p.filter(s=>s.prioridade==='urgente').length;
+  if(p.length)out.push([urg?'bad':'warn','wallet',`${p.length} solicitação(ões) de pagamento para você${urg?` · ${urg} urgente(s)`:''}`,somaTxt(p),tela(p)]);
+  if(a.length)out.push(['info','wallet',`${a.length} pagamento(s) aprovado(s) a registrar`,somaTxt(a),tela(a)]);
+  if(!dono)minhasResp()}
+ else minhasResp();
  return out}
 function somaTxt(L){const por={};for(const s of L)por[s.moeda||'BRL']=r2((por[s.moeda||'BRL']||0)+num(s.valor));return Object.entries(por).map(([m,v])=>dinheiro(v,m)).join(' + ')}
 
@@ -107,7 +119,7 @@ const st={cts:null,sols:null,carregando:false,erro:'',ed:null,erros:[],ctFiltro:
 window.Reiniciar?.registrar(st,['ctFiltro','solFiltro','busca']);
 const LOC_CT='eb_imp_contratos_local',LOC_SOL='eb_imp_solic_local';
 const lerL=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]')}catch{return []}},gravarL=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-const PAGINAS=['impcontratos','impsolic','mensagens','importacoes','imppag'];
+const PAGINAS=['impcontratos','impsolic','finsolic','mensagens','importacoes','imppag'];
 const redesenhar=()=>{if(PAGINAS.includes(page)&&!document.querySelector('.modalback'))render();else window.ERP_MENU&&typeof render==='function'&&!document.querySelector('.modalback')&&document.querySelector('[data-erp="avisos"]')&&render()};
 async function carregar(forcar){if(st.carregando||(st.cts&&st.sols&&!forcar))return;
  if(!nuvem()){st.cts=lerL(LOC_CT).map(normalizarCt);st.sols=lerL(LOC_SOL);return}
@@ -199,15 +211,17 @@ async function debitar(ctId,{valor,data,p,g}){const c=(st.cts||[]).find(x=>x.id=
  return {contrato:salvo,desfazer:()=>gravarCt({...salvo,movimentos:salvo.movimentos.filter(x=>x.id!==r.mov.id)},'Débito do contrato desfeito (pagamento não gravado)').catch(()=>{})}}
 
 // ═════════════ Tela: Solicitações de pagamento ═════════════
-function solicitacoesView(){if(!pronto())return '<div class="empty">Carregando as solicitações…</div>';
- const dono=ehDono(),eu=euId(),L0=st.sols||[],L=st.solFiltro==='abertas'?L0.filter(s=>['pendente','aprovada'].includes(s.status)):st.solFiltro==='minhas'?L0.filter(s=>s.solicitante_id===eu):L0;
+function solicitacoesView(modo='imp'){if(!pronto())return '<div class="empty">Carregando as solicitações…</div>';
+ const fin=modo==='fin',dono=ehDono(),resp=ehResp(),eu=euId(),L0=(st.sols||[]).filter(s=>fin||s.origem!=='financeiro'),L=st.solFiltro==='abertas'?L0.filter(s=>['pendente','aprovada'].includes(s.status)):st.solFiltro==='minhas'?L0.filter(s=>s.solicitante_id===eu):L0;
  const pend=L0.filter(s=>s.status==='pendente'),apr=L0.filter(s=>s.status==='aprovada'),pagasMes=L0.filter(s=>s.status==='paga'&&String(s.respondido_em||'').slice(0,7)===hoje().slice(0,7));
  return `${!nuvem()?'<div class="notice"><strong>Modo local.</strong> Sem a nuvem, as solicitações ficam só neste navegador e não chegam a ninguém.</div>':''}
- <div class="grid kpis4"><div class="card kpi"><span class="kpil">Aguardando o administrador</span><span class="kpiv ${pend.length?'gold':''}">${pend.length}</span><span class="kpis">${pend.length?somaTxt(pend):'nada pendente'}</span></div><div class="card kpi"><span class="kpil">Aprovadas a pagar</span><span class="kpiv">${apr.length}</span><span class="kpis">${apr.length?somaTxt(apr):'—'}</span></div><div class="card kpi"><span class="kpil">Pagas no mês</span><span class="kpiv green">${pagasMes.length}</span><span class="kpis">${pagasMes.length?somaTxt(pagasMes):'—'}</span></div><div class="card kpi"><span class="kpil">Urgentes em aberto</span><span class="kpiv ${pend.some(s=>s.prioridade==='urgente')?'red':''}">${[...pend,...apr].filter(s=>s.prioridade==='urgente').length}</span><span class="kpis">${dono?'você é o administrador':'quem aprova: o administrador'}</span></div></div>
- <div class="imp-bar"><div class="segtabs" role="tablist">${[['abertas','Em aberto'],['minhas','As minhas'],['todas','Todas']].map(([k,t])=>`<button role="tab" aria-selected="${st.solFiltro===k}" class="${st.solFiltro===k?'active':''}" data-sol-filtro="${k}">${t}</button>`).join('')}</div>${podeGravar()?`<button class="primary" data-sol-nova>${icon('plus')} Nova solicitação</button>`:''}</div>
+ <div class="grid kpis4"><div class="card kpi"><span class="kpil">${fin?'Aguardando aprovação':'Aguardando o administrador'}</span><span class="kpiv ${pend.length?'gold':''}">${pend.length}</span><span class="kpis">${pend.length?somaTxt(pend):'nada pendente'}</span></div><div class="card kpi"><span class="kpil">Aprovadas a pagar</span><span class="kpiv">${apr.length}</span><span class="kpis">${apr.length?somaTxt(apr):'—'}</span></div><div class="card kpi"><span class="kpil">Pagas no mês</span><span class="kpiv green">${pagasMes.length}</span><span class="kpis">${pagasMes.length?somaTxt(pagasMes):'—'}</span></div><div class="card kpi"><span class="kpil">Urgentes em aberto</span><span class="kpiv ${pend.some(s=>s.prioridade==='urgente')?'red':''}">${[...pend,...apr].filter(s=>s.prioridade==='urgente').length}</span><span class="kpis">${dono?'você é o administrador':resp?'você responde pelo financeiro':'quem aprova: o financeiro'}</span></div></div>
+ ${fin&&!resp?'<div class="notice" style="margin-bottom:12px">Aqui você vê só os seus pedidos. Quem responde pelo financeiro recebe cada um nos Avisos e no celular, confere e paga; a resposta aparece aqui e nos seus Avisos.</div>':''}
+ <div class="imp-bar"><div class="segtabs" role="tablist">${[['abertas','Em aberto'],['minhas','As minhas'],['todas','Todas']].map(([k,t])=>`<button role="tab" aria-selected="${st.solFiltro===k}" class="${st.solFiltro===k?'active':''}" data-sol-filtro="${k}">${t}</button>`).join('')}</div>${fin?`<button class="primary" data-sol-novafin>${icon('plus')} Solicitar pagamento</button>`:podeGravar()?`<button class="primary" data-sol-nova>${icon('plus')} Nova solicitação</button>`:''}</div>
  <div class="tablebox"><div class="tablewrap"><table><thead><tr><th>Pedido</th><th>Pagamento</th><th class="num">Valor</th><th>Vencimento</th><th>Situação</th><th></th></tr></thead><tbody>
- ${L.map(s=>`<tr class="clickrow" data-sol-abrir="${esc(s.id)}"><td>${new Date(s.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}<br><span class="caption">${esc(s.solicitante||'')}</span></td><td><strong>${esc(s.descricao)}</strong>${s.prioridade==='urgente'?' <span class="badge bad">urgente</span>':''}<br><span class="caption">${esc([s.favorecido,procNum(s.processo_id),ctNum(s.contrato_id)].filter(Boolean).join(' · '))}</span></td><td class="num"><strong>${dinheiro(s.valor,s.moeda)}</strong></td><td>${dBR(s.vencimento)}</td><td>${badgeSol(s.status)}${(s.historico||[]).filter(h=>h.acao==='comentar').length?` <span class="caption">${icon('chat')} ${(s.historico||[]).filter(h=>h.acao==='comentar').length}</span>`:''}</td><td>${icon('arrow')}</td></tr>`).join('')||`<tr><td colspan="6" class="empty">${st.solFiltro==='abertas'?'Nenhuma solicitação em aberto.':'Nenhuma solicitação.'}</td></tr>`}
+ ${L.map(s=>`<tr class="clickrow" data-sol-abrir="${esc(s.id)}"><td>${new Date(s.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}<br><span class="caption">${esc(s.solicitante||'')}</span></td><td><strong>${esc(s.descricao)}</strong>${s.prioridade==='urgente'?' <span class="badge bad">urgente</span>':''}<br><span class="caption">${esc([fin&&s.origem!=='financeiro'?'Importação':'',s.favorecido,FORMAS[s.forma_pagamento]||'',s.categoria,procNum(s.processo_id),ctNum(s.contrato_id)].filter(Boolean).join(' · '))}</span>${s.payable_id?' <span class="badge info">no contas a pagar</span>':''}</td><td class="num"><strong>${dinheiro(s.valor,s.moeda)}</strong></td><td>${dBR(s.vencimento)}</td><td>${badgeSol(s.status)}${(s.historico||[]).filter(h=>h.acao==='comentar').length?` <span class="caption">${icon('chat')} ${(s.historico||[]).filter(h=>h.acao==='comentar').length}</span>`:''}</td><td>${icon('arrow')}</td></tr>`).join('')||`<tr><td colspan="6" class="empty">${st.solFiltro==='abertas'?'Nenhuma solicitação em aberto.':'Nenhuma solicitação.'}</td></tr>`}
  </tbody></table></div></div>`}
+const finSolicitacoesView=()=>solicitacoesView('fin');
 const badgeSol=s=>{const [t,c]=SOL_ST[s]||[s,''];return `<span class="badge ${c}">${t}</span>`};
 const procNum=id=>id?processos().find(p=>p.id===id)?.numero||'':'';
 const ctNum=id=>id?(st.cts||[]).find(c=>c.id===id)?.numero?`contrato ${(st.cts||[]).find(c=>c.id===id).numero}`:'':'';
@@ -224,33 +238,64 @@ function novaSol({pid=null,gid=null,ctId=null}={}){pronto();const p=pid?processo
   <div class="field"><label for="solObs">Mensagem para o administrador (opcional)</label><textarea id="solObs" rows="2" maxlength="2000" placeholder="Ex.: o fornecedor só embarca com o saldo pago"></textarea></div>
   <input type="hidden" id="solParcela" value="${esc(ini.parcela_id||'')}">
   <div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-sol-enviar>${icon('send')} Enviar ao administrador</button></div></div>`)}
-async function enviarSol(){const s={id:novoId('sol-'),origem:'importacao',descricao:$('#solDesc')?.value.trim(),favorecido:$('#solFav')?.value.trim()||null,moeda:$('#solMoeda')?.value||'BRL',valor:r2(num($('#solValor')?.value)),vencimento:$('#solVenc')?.value||null,
-  processo_id:$('#solProc')?.value||null,parcela_id:$('#solParcela')?.value||null,contrato_id:$('#solCt')?.value||null,prioridade:$('#solUrg')?.checked?'urgente':'normal',status:'pendente',solicitante:quem(),solicitante_id:euId()};
+async function enviarSol(fin){const s={id:novoId('sol-'),origem:fin?'financeiro':'importacao',descricao:$('#solDesc')?.value.trim(),favorecido:$('#solFav')?.value.trim()||null,moeda:fin?'BRL':$('#solMoeda')?.value||'BRL',valor:r2(num($('#solValor')?.value)),vencimento:$('#solVenc')?.value||null,
+  processo_id:$('#solProc')?.value||null,parcela_id:$('#solParcela')?.value||null,contrato_id:$('#solCt')?.value||null,prioridade:$('#solUrg')?.checked?'urgente':'normal',status:'pendente',solicitante:quem(),solicitante_id:euId(),
+  ...(fin?{favorecido_doc:$('#solDoc')?.value.trim()||null,forma_pagamento:$('#solForma')?.value||null,dados_pagamento:$('#solDados')?.value.trim()||null,categoria:$('#solCat')?.value.trim()||null,centro_custo:$('#solCc')?.value.trim()||null}:{})};
  if(s.parcela_id&&!processos().find(p=>p.id===s.processo_id)?.pagamentos?.some(g=>g.id===s.parcela_id))s.parcela_id=null;
  const e=validarSol(s);if(e.length)return toast(e.join(' '));const obs=$('#solObs')?.value.trim();const b=$('[data-sol-enviar]');if(b){b.disabled=true;b.textContent='Enviando…'}
  try{let row=s;if(nuvem()){const {data,error}=await Cloud.client.from('solicitacoes_pagamento').insert({...s,workspace_id:Cloud.ws}).select().single();if(error)throw error;row=data;
    if(obs){const {data:d2}=await Cloud.client.rpc('solic_pagamento_acao',{ws:Cloud.ws,sid:row.id,acao:'comentar',texto:obs});if(d2)row=d2}}
   else{row={...s,created_at:new Date().toISOString(),historico:[{em:new Date().toISOString(),por:quem(),acao:'solicitada'},...(obs?[{em:new Date().toISOString(),por:quem(),acao:'comentar',texto:obs}]:[])]};gravarL(LOC_SOL,[row,...lerL(LOC_SOL)])}
-  st.sols=[row,...(st.sols||[]).filter(x=>x.id!==row.id)];audit('Pagamento solicitado ao administrador',`${row.descricao} · ${dinheiro(row.valor,row.moeda)}`);closeModal();toast('Solicitação enviada ao administrador.');render()}
- catch(x){toast(x.message||String(x));if(b){b.disabled=false;b.textContent='Enviar ao administrador'}}}
-function abrirSol(id){const s=(st.sols||[]).find(x=>x.id===id);if(!s)return;const dono=ehDono(),eu=euId(),pode=a=>podeAcao(s,a,{dono,eu}),p=s.processo_id&&processos().find(x=>x.id===s.processo_id),g=p?.pagamentos?.find(x=>x.id===s.parcela_id);
+  st.sols=[row,...(st.sols||[]).filter(x=>x.id!==row.id)];audit(fin?'Pagamento solicitado ao financeiro':'Pagamento solicitado ao administrador',`${row.descricao} · ${dinheiro(row.valor,row.moeda)}`);closeModal();toast(fin?'Solicitação enviada ao financeiro.':'Solicitação enviada ao administrador.');render()}
+ catch(x){toast(x.message||String(x));if(b){b.disabled=false;b.textContent=fin?'Enviar ao financeiro':'Enviar ao administrador'}}}
+function abrirSol(id){const s=(st.sols||[]).find(x=>x.id===id);if(!s)return;const dono=ehDono(),resp=ehResp(),eu=euId(),pode=a=>podeAcao(s,a,{dono,eu,resp}),tit=s.payable_id&&(db.payables||[]).find(t=>t.id===s.payable_id),p=s.processo_id&&processos().find(x=>x.id===s.processo_id),g=p?.pagamentos?.find(x=>x.id===s.parcela_id);
  modal('Solicitação de pagamento',`<div id="solVer"><div class="row wrap" style="margin-bottom:10px">${badgeSol(s.status)}${s.prioridade==='urgente'?'<span class="badge bad">urgente</span>':''}<span class="caption">pedida por ${esc(s.solicitante||'')} em ${new Date(s.created_at).toLocaleString('pt-BR')}</span></div>
   <h2 style="margin-bottom:6px">${esc(s.descricao)}</h2>
-  <div class="grid three"><div class="detailmetric"><span class="caption">Valor</span><strong>${dinheiro(s.valor,s.moeda)}</strong></div><div class="detailmetric"><span class="caption">Vencimento</span><strong>${dBR(s.vencimento)}</strong></div><div class="detailmetric"><span class="caption">Favorecido</span><strong style="font-size:15px">${esc(s.favorecido||'—')}</strong></div></div>
+  <div class="grid three"><div class="detailmetric"><span class="caption">Valor</span><strong>${dinheiro(s.valor,s.moeda)}</strong></div><div class="detailmetric"><span class="caption">Vencimento</span><strong>${dBR(s.vencimento)}</strong></div><div class="detailmetric"><span class="caption">Favorecido</span><strong style="font-size:15px">${esc(s.favorecido||'—')}</strong>${s.favorecido_doc?`<span class="caption mono">${esc(s.favorecido_doc)}</span>`:''}</div></div>
+  ${s.forma_pagamento?`<div class="listline"><span>Forma</span><span><strong>${esc(FORMAS[s.forma_pagamento]||s.forma_pagamento)}</strong>${s.dados_pagamento?` · <span class="mono" style="user-select:all">${esc(s.dados_pagamento)}</span>`:''}</span></div>`:''}
+  ${s.categoria||s.centro_custo?`<div class="listline"><span>Categoria</span><span>${esc([s.categoria,s.centro_custo&&'centro de custo '+s.centro_custo].filter(Boolean).join(' · '))}</span></div>`:''}
+  ${s.payable_id?`<div class="listline"><span>Contas a pagar</span><span><button class="small quiet" data-nav="pagar">${esc(s.payable_id)}</button> ${tit?badgeTit(tit):'<span class="caption">o título ainda não chegou a este navegador</span>'}</span></div>`:''}
   ${p?`<div class="listline"><span>Processo</span><span><button class="small quiet" data-imp-abrir="${esc(p.id)}" data-imp-aba="pagamentos"><span class="mono">${esc(p.numero)}</span></button>${g?` · parcela ${esc(g.descricao||g.tipo||'')} · falta ${dinheiro(r2(num(g.valor)-I().pagoDe(g)),g.moeda||p.moeda)}`:''}</span></div>`:''}${s.contrato_id?`<div class="listline"><span>Contrato sugerido</span><span><button class="small quiet" data-ct-abrir="${esc(s.contrato_id)}">${esc(ctNum(s.contrato_id)||s.contrato_id)}</button></span></div>`:''}
   <h3 style="margin:16px 0 8px">Conversa e histórico</h3><div class="sol-conversa">${(s.historico||[]).map(h=>`<div class="sol-msg ${h.acao==='comentar'?'':'sol-evento'} ${h.por===quem()?'sol-eu':''}"><small>${esc(h.por||'')} · ${new Date(h.em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</small>${h.acao==='comentar'?`<p>${esc(h.texto||'')}</p>`:`<p><em>${esc(ACAO_TXT[h.acao]||h.acao)}</em>${h.texto?`: ${esc(h.texto)}`:''}</p>`}</div>`).join('')}</div>
   <div class="row" style="gap:8px;margin-top:8px"><input id="solTxt" maxlength="2000" placeholder="Escreva uma mensagem…" style="flex:1" aria-label="Mensagem"><button class="small" data-sol-acao="comentar" data-sol="${esc(s.id)}">${icon('send')} Enviar</button></div>
-  ${!dono&&['pendente','aprovada'].includes(s.status)?'<p class="caption">Quem aprova e registra o pagamento é o administrador da empresa.</p>':''}
-  <div class="modalfoot">${pode('cancelar')?`<button class="quiet" data-sol-acao="cancelar" data-sol="${esc(s.id)}" style="margin-right:auto">Cancelar a solicitação</button>`:''}<button data-action="close">Fechar</button>${pode('recusar')?`<button data-sol-acao="recusar" data-sol="${esc(s.id)}">Recusar</button>`:''}${pode('aprovar')?`<button data-sol-acao="aprovar" data-sol="${esc(s.id)}">${icon('check')} Aprovar</button>`:''}${pode('pagar')?`<button class="primary" data-sol-pagar="${esc(s.id)}">${icon('wallet')} Registrar o pagamento</button>`:''}</div></div>`)}
+  ${!resp&&['pendente','aprovada'].includes(s.status)?'<p class="caption">Quem aprova e registra o pagamento é o responsável pelo financeiro ou o administrador da empresa.</p>':resp&&!dono&&s.solicitante_id===eu&&['pendente','aprovada'].includes(s.status)?'<p class="caption">O seu próprio pedido é conferido por outra pessoa do financeiro ou pelo administrador.</p>':''}
+  ${pode('titulo')?'<p class="caption">"Lançar no contas a pagar" cria o título (com o favorecido, o vencimento e os dados para pagar) e liga à solicitação; a baixa é feita lá, como qualquer título.</p>':''}
+  <div class="modalfoot">${pode('cancelar')?`<button class="quiet" data-sol-acao="cancelar" data-sol="${esc(s.id)}" style="margin-right:auto">Cancelar a solicitação</button>`:''}<button data-action="close">Fechar</button>${pode('recusar')?`<button data-sol-acao="recusar" data-sol="${esc(s.id)}">Recusar</button>`:''}${pode('aprovar')?`<button data-sol-acao="aprovar" data-sol="${esc(s.id)}">${icon('check')} Aprovar</button>`:''}${pode('titulo')?`<button data-sol-titulo="${esc(s.id)}">${icon('wallet')} Lançar no contas a pagar</button>`:''}${pode('pagar')?`<button class="primary" data-sol-pagar="${esc(s.id)}">${icon('wallet')} Registrar o pagamento</button>`:''}</div></div>`)}
 async function acaoSol(id,acao,texto){const s=(st.sols||[]).find(x=>x.id===id);if(!s)return;
  if(acao==='recusar'&&!texto)return toast('Escreva o motivo da recusa no campo de mensagem e clique em Recusar.');if(acao==='comentar'&&!texto)return;
  try{let row;if(nuvem()){const {data,error}=await Cloud.client.rpc('solic_pagamento_acao',{ws:Cloud.ws,sid:id,acao,texto:texto||null});if(error)throw error;row=data}
-  else{const novo={comentar:s.status,cancelar:'cancelada',aprovar:'aprovada',recusar:'recusada',pagar:'paga'}[acao];row={...s,status:novo,...(['aprovar','recusar','pagar'].includes(acao)?{respondido_por:quem(),respondido_em:new Date().toISOString()}:{}),historico:[...(s.historico||[]),{em:new Date().toISOString(),por:quem(),acao,texto:texto||null}]};gravarL(LOC_SOL,lerL(LOC_SOL).map(x=>x.id===id?row:x))}
-  st.sols=(st.sols||[]).map(x=>x.id===id?row:x);if(acao!=='comentar')audit(`Solicitação de pagamento: ${ACAO_TXT[acao]}`,`${row.descricao} · ${dinheiro(row.valor,row.moeda)}`);
+  else{const novo={comentar:s.status,cancelar:'cancelada',aprovar:'aprovada',recusar:'recusada',pagar:'paga',titulo:s.status}[acao];row={...s,status:novo,...(acao==='titulo'?{payable_id:texto}:{}),...(['aprovar','recusar','pagar'].includes(acao)?{respondido_por:quem(),respondido_em:new Date().toISOString()}:{}),historico:[...(s.historico||[]),{em:new Date().toISOString(),por:quem(),acao,texto:texto||null}]};gravarL(LOC_SOL,lerL(LOC_SOL).map(x=>x.id===id?row:x))}
+  st.sols=(st.sols||[]).map(x=>x.id===id?row:x);if(!['comentar','titulo'].includes(acao))audit(`Solicitação de pagamento: ${ACAO_TXT[acao]}`,`${row.descricao} · ${dinheiro(row.valor,row.moeda)}`);
   abrirSol(id);render()}catch(e){toast(e.message||String(e))}}
+const badgeTit=t=>t.status==='pago'?`<span class="badge ok">pago${t.pagoEm?' em '+dBR(t.pagoEm):''}</span>`:t.status==='cancelado'?'<span class="badge">cancelado</span>':`<span class="badge warn">em aberto · vence ${dBR(t.vencimento)}</span>`;
+// ─── Financeiro › Solicitações de pagamento (16/12/2026): o pedido de qualquer pessoa ao responsável pelo financeiro ───
+const catsUsadas=()=>[...new Set((db.payables||[]).map(t=>t.categoria).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')).slice(0,200);
+function novaSolFin(){pronto();
+ modal('Solicitar pagamento',`<div id="solForm"><p class="caption">Quem responde pelo financeiro recebe o pedido nos Avisos e no celular, confere e paga. Você acompanha a resposta aqui e nos seus Avisos.</p>
+  <div class="field"><label for="solDesc">O que pagar</label><input id="solDesc" maxlength="300" placeholder="Ex.: Conserto da empilhadeira · OS 1234"></div>
+  <div class="grid three"><div class="field"><label for="solFav">Para quem (favorecido)</label><input id="solFav" maxlength="200"></div><div class="field"><label for="solDoc">CPF/CNPJ (opcional)</label><input id="solDoc" maxlength="20" inputmode="numeric"></div><div class="field"><label for="solValor">Valor (R$)</label><input id="solValor" type="number" min="0" step="0.01"></div></div>
+  <div class="grid three"><div class="field"><label for="solVenc">Pagar até</label><input id="solVenc" type="date" value="${hoje()}"></div><div class="field"><label for="solForma">Forma</label><select id="solForma">${Object.entries(FORMAS).map(([k,t])=>`<option value="${k}" ${k==='pix'?'selected':''}>${t}</option>`).join('')}</select></div><div class="field"><label for="solCat">Categoria (opcional)</label><input id="solCat" list="solCats" maxlength="80"><datalist id="solCats">${catsUsadas().map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div></div>
+  <div class="field"><label for="solDados">Dados para pagar</label><input id="solDados" maxlength="500" placeholder="${esc(DADOS_PH.pix)}"></div>
+  <div class="grid two"><div class="field"><label for="solCc">Centro de custo (opcional)</label><input id="solCc" maxlength="80"></div><label class="row" style="gap:6px;align-self:end;margin-bottom:12px"><input type="checkbox" class="check" id="solUrg"> Urgente</label></div>
+  <div class="field"><label for="solObs">Mensagem para o financeiro (opcional)</label><textarea id="solObs" rows="2" maxlength="2000" placeholder="Ex.: a nota fiscal está no e-mail do financeiro"></textarea></div>
+  <div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-sol-enviar="fin">${icon('send')} Enviar ao financeiro</button></div></div>`)}
+/** Título do contas a pagar a partir da solicitação aprovada (o mesmo formato dos lançados à mão). */
+function tituloDaSol(s,por=quem(),d=hoje()){const forma=FORMAS[s.forma_pagamento]||'',dados=String(s.dados_pagamento||'').trim();
+ return {id:`SOL-${String(s.id).replace(/^sol-/,'')}`,origem:'manual',fornecedor:s.favorecido||String(s.solicitante||'').split('@')[0]||'Favorecido',fornecedorDoc:String(s.favorecido_doc||'').replace(/\D/g,''),descricao:s.descricao,documento:'Solicitação de pagamento',
+  parcela:1,parcelas:1,emissao:d,vencimento:s.vencimento||d,valor:r2(num(s.valor)),juros:0,desconto:0,valorPago:0,status:'aberto',categoria:s.categoria||'',centroCusto:s.centro_custo||'',
+  linhaDigitavel:s.forma_pagamento==='boleto'?dados.replace(/\s/g,''):'',observacao:[`Pedido por ${s.solicitante||'—'}`,forma&&`${forma}${dados?': '+dados:''}`,s.respondido_por&&`aprovado por ${s.respondido_por}`].filter(Boolean).join(' · '),createdBy:por}}
+async function lancarTitulo(id){const s=(st.sols||[]).find(x=>x.id===id);if(!s||!podeAcao(s,'titulo',{dono:ehDono(),eu:euId(),resp:ehResp()}))return;
+ const t=(window.Pagamentos?.marcar||(x=>x))(tituloDaSol(s));if(!db.payables)db.payables=[];
+ if(db.payables.some(x=>x.id===t.id))return toast('Esta solicitação já tem título no contas a pagar.');
+ db.payables.push(t);save();
+ try{await acaoSol(id,'titulo',t.id);if(!(st.sols||[]).find(x=>x.id===id)?.payable_id)throw new Error('a solicitação não foi ligada ao título');
+  audit('Solicitação de pagamento lançada no contas a pagar',`${s.descricao} · ${money(t.valor)} · ${t.id}`);toast(`Título ${t.id} lançado no contas a pagar (vence ${dBR(t.vencimento)}).`)}
+ catch(e){db.payables=db.payables.filter(x=>x.id!==t.id);save();toast('Não lancei: '+(e.message||e))}}
 /** Registrar o pagamento da solicitação: com parcela de processo, abre o "Registrar pagamento" da importação (com o
  *  contrato) e, ao confirmar lá, a solicitação vira paga; sem parcela, só marca como paga. */
-function pagarSol(id){const s=(st.sols||[]).find(x=>x.id===id);if(!s)return;const p=s.processo_id&&processos().find(x=>x.id===s.processo_id),g=p?.pagamentos?.find(x=>x.id===s.parcela_id);
+function pagarSol(id){const s=(st.sols||[]).find(x=>x.id===id);if(!s)return;
+ if(s.payable_id){const t=(db.payables||[]).find(x=>x.id===s.payable_id);if(t?.status==='pago')return acaoSol(id,'pagar',`Título ${t.id} pago no contas a pagar${t.pagoEm?' em '+dBR(t.pagoEm):''}.`);
+  const b=$(`[data-sol-pagar="${CSS.escape(id)}"]`);if(b&&b.dataset.conf!=='1'){b.dataset.conf='1';b.classList.add('danger');b.textContent='O título ainda está em aberto: confirmar mesmo assim';return}}const p=s.processo_id&&processos().find(x=>x.id===s.processo_id),g=p?.pagamentos?.find(x=>x.id===s.parcela_id);
  if(g&&I().pagoDe(g)<num(g.valor)-0.005){st.pagandoSol=id;if(s.contrato_id&&!g.contrato)g.contrato=s.contrato_id;return I().registrarPagamento(p.id,g.id)}
  return acaoSol(id,'pagar',null)}
 /** Chamado pela importação depois que o pagamento da parcela foi gravado. */
@@ -292,21 +337,23 @@ const totalNaoLidas=()=>Object.values(naoLidas(st.msgs,vistos(),euId())).reduce(
 
 // ─── Avisos do sino (web/erp.js › avisos) ───
 function avisos(){if(!window.Cloud?.ws&&!st.sols)return [];if(!st.sols)pronto();if(nuvem())carregarMsgs();
- const out=avisosSol(st.sols,{dono:ehDono(),eu:euId()}),n=totalNaoLidas();if(n)out.push(['info','chat',`${n} mensagem(ns) nova(s)`,'Mensagens da equipe','mensagens']);
+ const out=avisosSol(st.sols,{dono:ehDono(),eu:euId(),resp:ehResp()}),n=totalNaoLidas();if(n)out.push(['info','chat',`${n} mensagem(ns) nova(s)`,'Mensagens da equipe','mensagens']);
  const P=processos(),venc=(st.cts||[]).map(c=>({c,r:resumoContrato(c,P)})).filter(x=>x.r.situacao==='vencido');if(venc.length)out.push(['bad','contrato',`${venc.length} contrato(s) de importação vencido(s) com saldo`,venc.map(x=>x.c.numero).join(', '),'impcontratos']);
  return out}
 // Confere as solicitações de tempos em tempos (o administrador vê o pedido novo sem recarregar a página).
 setInterval(()=>{if(nuvem()&&document.visibilityState==='visible'){carregar(true);carregarMsgs()}},60e3);
 
 // ═════════════ Eventos ═════════════
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-ct-novo],[data-ct-abrir],[data-ct-filtro],[data-ct-csv],[data-ct-salvar],[data-ct-excluir],[data-ct-rmmov],[data-ct-uso],[data-ct-sol],[data-sol-nova],[data-sol-enviar],[data-sol-abrir],[data-sol-filtro],[data-sol-acao],[data-sol-pagar],[data-imp-solicitar],[data-msg-canal]');if(!b)return;const d=b.dataset;
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-ct-novo],[data-ct-abrir],[data-ct-filtro],[data-ct-csv],[data-ct-salvar],[data-ct-excluir],[data-ct-rmmov],[data-ct-uso],[data-ct-sol],[data-sol-nova],[data-sol-novafin],[data-sol-titulo],[data-sol-enviar],[data-sol-abrir],[data-sol-filtro],[data-sol-acao],[data-sol-pagar],[data-imp-solicitar],[data-msg-canal]');if(!b)return;const d=b.dataset;
  if(d.ctNovo!=null)return abrirCt(null);
  if(d.ctAbrir!=null){e.stopPropagation();return abrirCt(d.ctAbrir)}
  if(d.ctFiltro){st.ctFiltro=d.ctFiltro;return render()}
  if(d.ctCsv!=null){download(`contratos-importacao-${hoje()}.csv`,csvContratos(st.cts,processos()));return}
  if(d.ctSol!=null){e.stopPropagation();return novaSol({ctId:d.ctSol})}
  if(d.solNova!=null)return novaSol();
- if(d.solEnviar!=null)return enviarSol();
+ if(d.solNovafin!=null)return novaSolFin();
+ if(d.solEnviar!=null)return enviarSol(d.solEnviar==='fin');
+ if(d.solTitulo!=null){if(b.dataset.conf!=='1'){b.dataset.conf='1';b.classList.add('danger');b.textContent='Confirmar: lançar no contas a pagar';return}b.disabled=true;return lancarTitulo(d.solTitulo)}
  if(d.solAbrir!=null)return abrirSol(d.solAbrir);
  if(d.solFiltro){st.solFiltro=d.solFiltro;return render()}
  if(d.solAcao){const txt=$('#solTxt')?.value.trim();if(['cancelar','aprovar'].includes(d.solAcao)&&b.dataset.conf!=='1'){b.dataset.conf='1';b.classList.add('danger');b.textContent=d.solAcao==='cancelar'?'Confirmar o cancelamento':'Confirmar a aprovação';return}return acaoSol(d.sol,d.solAcao,txt)}
@@ -320,13 +367,14 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-ct-n
  if(d.ctExcluir!=null){const c=st.ed;if(b.dataset.conf!=='1'){b.dataset.conf='1';b.classList.add('danger');b.innerHTML=`${icon('trash')} Confirmar exclusão de ${esc(c.numero)}`;return}
   try{if(nuvem()){const {error}=await Cloud.client.from('importacoes_contratos').delete().eq('workspace_id',Cloud.ws).eq('id',c.id);if(error)throw error}st.cts=st.cts.filter(x=>x.id!==c.id);if(!nuvem())gravarL(LOC_CT,st.cts);audit('Contrato de importação excluído',c.numero);st.ed=null;closeModal();render();toast('Contrato excluído.')}catch(x){toast(x.message||String(x))}}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='ctBusca'&&page==='impcontratos'){st.busca=t.value;clearTimeout(st._t);st._t=setTimeout(()=>{render();const i=$('#ctBusca');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},250)}});
-document.addEventListener('change',e=>{const t=e.target;if(st.ed&&t.closest?.('#ctEd')&&t.matches('[data-ctf="moeda"],[data-ctf="valor"],[data-ctf="taxa"]')){coletarCt();redesenharCt()}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='solForma'){const i=$('#solDados');if(i)i.placeholder=DADOS_PH[t.value]||''}if(st.ed&&t.closest?.('#ctEd')&&t.matches('[data-ctf="moeda"],[data-ctf="valor"],[data-ctf="taxa"]')){coletarCt();redesenharCt()}});
 document.addEventListener('submit',e=>{if(e.target.matches?.('[data-msg-form]')){e.preventDefault();enviarMsg()}});
 document.addEventListener('keydown',e=>{if(e.target.id==='msgTxt'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();enviarMsg()}if(e.target.id==='solTxt'&&e.key==='Enter'){e.preventDefault();$('[data-sol-acao="comentar"]')?.click()}});
 
 addPage('impcontratos','contrato','Contratos e saldos',contratosView,'Cada contrato da importação (câmbio, fornecedor, frete) com o valor, os pagamentos que saíram dele e o saldo.','',()=>{});
-addPage('impsolic','wallet','Solicitações de pagamento',solicitacoesView,'Peça o pagamento ao administrador: ele recebe nos Avisos e no celular, aprova, recusa ou registra.','',()=>{});
+addPage('impsolic','wallet','Solicitações de pagamento',solicitacoesView,'Peça o pagamento ao administrador ou ao responsável pelo financeiro: ele recebe nos Avisos e no celular, aprova, recusa ou registra.','',()=>{});
+addPage('finsolic','wallet','Solicitações de pagamento',finSolicitacoesView,'Peça um pagamento ao financeiro (fornecedor, reembolso, serviço…) e acompanhe a resposta; quem responde pelo financeiro aprova, lança no contas a pagar e paga.','',()=>{});
 addPage('mensagens','chat','Mensagens',mensagensView,'Converse com a equipe da empresa: o canal Geral, conversas a dois e a de cada solicitação.','',()=>{});
-window.ImpFinanceiro={TIPOS_CT,SIT_CT,SOL_ST,normalizarCt,usadoDe,parcelasDoContrato,resumoContrato,validarCt,usar,resumoGeral,taxaMedia,csvContratos,validarSol,podeAcao,avisosSol,canalDm,outroDoDm,naoLidas,
+window.ImpFinanceiro={TIPOS_CT,SIT_CT,SOL_ST,normalizarCt,usadoDe,parcelasDoContrato,resumoContrato,validarCt,usar,resumoGeral,taxaMedia,csvContratos,validarSol,podeAcao,avisosSol,tituloDaSol,FORMAS,novaSolFin,canalDm,outroDoDm,naoLidas,
  contratosPara,campoContrato,debitar,numeroContrato:id=>(st.cts||[]).find(c=>c.id===id)?.numero||'',novaSol,depoisDoPagamento,avisos,totalNaoLidas,recarregar:()=>carregar(true)};
 })();

@@ -16,7 +16,7 @@ const MODULOS={owner:null,member:null,
 // Áreas de dados que cada módulo lê (para avisar quando uma tela liberada fica fora do que o perfil pode ver no banco).
 const AREA={orc:'financeiro',ini:null,atd:'vendas',ven:'vendas',est:'estoque',imp:'estoque',fin:'financeiro',fis:'contabil',cx:null,crm:'vendas',cad:'config',res:'contabil',pre:'precos',pes:'financeiro',rel:'financeiro',ger:null};
 const LE={owner:null,member:null,financeiro:['financeiro','contabil','vendas','precos','config','estoque'],contador:['contabil','config','financeiro','vendas','precos','estoque'],atendimento:['vendas','estoque','precos','config'],estoque:['estoque','vendas','precos','config']};
-const SEMPRE=['suporte','mapa','central','bolso','resumo','comecar','plano','painel'];// ajuda, primeiros passos, plano e painel da TV ficam sempre disponíveis
+const SEMPRE=['suporte','mapa','central','bolso','resumo','comecar','plano','painel','finsolic'];// ajuda, primeiros passos, plano e painel da TV ficam sempre disponíveis; o pedido de pagamento ao financeiro também (cada um vê só os seus)
 const INICIO={contador:'parametros',atendimento:'atendimento',estoque:'estoque'};
 const papel=()=>window.Cloud?.role||'owner';
 const lista=()=>Array.isArray(window.Cloud?.paginas)?window.Cloud.paginas:null;
