@@ -46,10 +46,10 @@ function chamar(msg){
  const id=++seq;return new Promise((ok,er)=>{pend.set(id,{ok,er,msg});worker.postMessage({...msg,id,v:VER})})}
 
 // PDF: o texto de cada página, linha a linha (o mesmo jeito do importador, sem o limite de 100 páginas: o razão é longo).
-async function linhasDoPdf(buf,prog){const pdfjs=await import('./vendor/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc='./vendor/pdf.worker.mjs';
+async function linhasDoPdf(buf,prog,maxPaginas=Infinity){const pdfjs=await import('./vendor/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc='./vendor/pdf.worker.mjs';
  const task=pdfjs.getDocument({data:new Uint8Array(buf),isEvalSupported:false,useSystemFonts:true});let pdf;const rows=[],linhas=[];
  try{pdf=await task.promise;if(pdf.numPages>3000)throw Error('O PDF tem mais de 3.000 páginas. Peça ao escritório a planilha (.xlsx) do razão.');
-  for(let n=1;n<=pdf.numPages;n++){prog?.(n,pdf.numPages);const page=await pdf.getPage(n),content=await page.getTextContent(),ls=[];
+  for(let n=1;n<=Math.min(pdf.numPages,maxPaginas);n++){prog?.(n,pdf.numPages);const page=await pdf.getPage(n),content=await page.getTextContent(),ls=[];
    for(const it of content.items){if(!it.str?.trim())continue;const y=it.transform[5];let l=ls.find(x=>Math.abs(x.y-y)<3);if(!l){l={y,items:[]};ls.push(l)}l.items.push(it)}
    ls.sort((a,b)=>b.y-a.y);let k=0;
    for(const l of ls){l.items.sort((a,b)=>a.transform[4]-b.transform[4]);const cells=[];let cell='',end=null;
@@ -61,9 +61,10 @@ async function linhasDoPdf(buf,prog){const pdfjs=await import('./vendor/pdf.mjs'
 
 // ───────── Janela de importação ─────────
 function balanceteDe(m){return (db.accLines||[]).filter(l=>l.month===m&&(l.kind||'balancete')==='balancete').map(l=>({conta:l.conta,descricao:l.descricao,reduzido:l.reduzido||'',debito:l.debito,credito:l.credito,saldoAnterior:l.saldoAnterior,saldo:l.saldo}))}
-function importar(){st={fase:'arquivo',file:null,nome:'',ext:'',abas:[],aba:'',total:0,amostra:[],layoutDetectado:'',layout:'',header:0,map:{},colunas:null,
-  competencia:typeof month==='string'?month:'',R:null,V:null,aba2:'lanc',pagina:0,conta:'',busca:'',soProblemas:false,regras:[],edicoes:{},msg:'',prog:null,comErros:false,filtroIx:null};
- modal(`Importar razão · ${mesRot(st.competencia)}`,'<div id="rzBody"></div>');document.querySelector('.modalback .modal')?.classList.add('modalwide');paint()}
+// opts (Competência › vários arquivos): {file, competencia} abre já lendo o arquivo, no mês dado.
+function importar(opts={}){st={fase:'arquivo',file:null,nome:'',ext:'',abas:[],aba:'',total:0,amostra:[],layoutDetectado:'',layout:'',header:0,map:{},colunas:null,
+  competencia:opts.competencia||(typeof month==='string'?month:''),R:null,V:null,aba2:'lanc',pagina:0,conta:'',busca:'',soProblemas:false,regras:[],edicoes:{},msg:'',prog:null,comErros:false,filtroIx:null};
+ modal(`Importar razão · ${mesRot(st.competencia)}`,'<div id="rzBody"></div>');document.querySelector('.modalback .modal')?.classList.add('modalwide');paint();if(opts.file)lerArquivo(opts.file)}
 async function lerArquivo(file){if(!file||!st)return;st.file=file;st.nome=file.name;st.ext=file.name.split('.').pop().toLowerCase();st.R=st.V=null;st.fase='lendo';st.msg='Lendo o arquivo…';paint();
  try{if(file.size>60*1024*1024)throw Error('Arquivo acima de 60 MB. Peça ao escritório o razão em planilha (.xlsx).');
   if(!['xlsx','xls','ods','xlsm','csv','txt','tsv','pdf'].includes(st.ext))throw Error('Formato não aceito. Use .xlsx, .xls, .ods, .csv, .txt ou .pdf com texto.');
@@ -295,6 +296,6 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset||{};
 let tBusca=null;
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset||{};if(d.rzBusca!=null&&st){st.busca=t.value;st.pagina=0;clearTimeout(tBusca);tBusca=setTimeout(paintTabela,180)}});
 
-window.Razao={importar,view,info,lancamentos,limpar,exportar,fechoAgora,ui,
+window.Razao={linhasDoPdf,importar,view,info,lancamentos,limpar,exportar,fechoAgora,ui,
  _estado:()=>st,_processar:processar,_chamar:chamar,_lerLinhas:async(rows,linhas,nome='teste.xlsx')=>{if(!st)importar();st.nome=nome;const r=await chamar({tipo:'linhas',rows,linhas});aplicarLeitura(r);await processar()},_local:local,_cache:cache};
 })();

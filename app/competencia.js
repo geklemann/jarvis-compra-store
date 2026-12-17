@@ -87,7 +87,7 @@ async function gravar(){const s=st;if(!s||s.fase!=='conferir')return;const C=s.C
   if(s.nome){const doc={id:`balancete-arquivo-${m}`,month:m,tipo:'balancete',nome:s.nome,size:s.arquivo?.size||null,time:new Date().toISOString(),path};
    db.accDocs=(db.accDocs||[]).filter(d=>d.id!==doc.id).concat(doc)}  // o arquivo anterior fica guardado na versão anterior
   if(!nuvem())audit('Balancete importado',`${s.nome||'balancete'}: ${linhas.length} contas · ${m} · versão ${res.versao}`);else save();
-  esquecer(m);st=null;closeModal();render();toast(`Balancete de ${M.nomeMes(m)} gravado: versão ${res.versao}, ${res.contas} contas.`)}
+  const ao=s.aoGravar;esquecer(m);st=null;closeModal();render();toast(`Balancete de ${M.nomeMes(m)} gravado: versão ${res.versao}, ${res.contas} contas.`);ao?.(m,res)}
  catch(e){s.fase='conferir';s.msg='Não foi possível gravar: '+(e.message||e)+' Nada foi trocado.';paint()}}
 
 async function limpar(m){if(fechada(m)){toast(`A competência ${M.nomeMes(m)} está fechada.`);return false}
@@ -109,10 +109,11 @@ async function restaurar(id,m0=month){const o0=nuvem()?null:local().versoes.find
 
 // ───────── Janela do balancete: mapeamento (TableImport) → conferência → gravar ─────────
 const CAMPOS=[{key:'conta',label:'Conta',required:true,aliases:['codigo','cod conta','conta contabil','classificacao']},{key:'reduzido',label:'Código reduzido (opcional)',aliases:['reduzido','cod reduzido','codigo reduzido','red','conta reduzida']},{key:'descricao',label:'Descrição',required:true,aliases:['nome da conta','descricao','nome']},{key:'saldo_anterior',label:'Saldo anterior',aliases:['saldo anterior','sld anterior']},{key:'debito',label:'Débito',required:true,aliases:['debito','debitos']},{key:'credito',label:'Crédito',required:true,aliases:['credito','creditos']},{key:'saldo',label:'Saldo atual',aliases:['saldo atual','saldo final','sld atual']}];
-async function importar(m){if(fechada(m))return toast(`A competência ${M.nomeMes(m)} está fechada: reabra (com o motivo) para importar outro balancete.`);
- TableImport.open({title:`Importar balancete · ${M.nomeMes(m)}`,hint:'Uma linha por conta. Contas sintéticas (totalizadoras) ficam de fora das somas. Depois do mapeamento vem a conferência; nada é gravado antes do "Gravar".',
-  fields:CAMPOS,confirmLabel:'Conferir o balancete',onConfirm(rows,meta){abrir(m,rows,meta)}})}
-async function abrir(m,rows,meta){st={comp:m,rows,nome:meta?.file||'',arquivo:meta?.arquivo||null,cabecalho:meta?.cabecalho||[],conferi:false,fase:'carregando',msg:''};
+// opts (vários arquivos): {arquivo, aoGravar} abre já lendo o arquivo e avisa a fila quando grava.
+async function importar(m,opts={}){if(fechada(m))return toast(`A competência ${M.nomeMes(m)} está fechada: reabra (com o motivo) para importar outro balancete.`);
+ TableImport.open({arquivo:opts.arquivo||null,title:`Importar balancete · ${M.nomeMes(m)}`,hint:'Uma linha por conta. Contas sintéticas (totalizadoras) ficam de fora das somas. Depois do mapeamento vem a conferência; nada é gravado antes do "Gravar".',
+  fields:CAMPOS,confirmLabel:'Conferir o balancete',onConfirm(rows,meta){abrir(m,rows,{...meta,aoGravar:opts.aoGravar})}})}
+async function abrir(m,rows,meta){st={comp:m,rows,nome:meta?.file||'',arquivo:meta?.arquivo||null,cabecalho:meta?.cabecalho||[],aoGravar:meta?.aoGravar||null,conferi:false,fase:'carregando',msg:''};
  modal(`Conferir o balancete · ${M.nomeMes(m)}`,'<div id="cpBody"></div>');document.querySelector('.modalback .modal')?.classList.add('modalwide');paint();
  await preparar()}
 async function preparar(){const s=st;if(!s)return;s.fase='carregando';paint();if(nuvem()){await Promise.all([carregarHist(s.comp),cache.comps?null:carregarComps()])}
@@ -142,7 +143,7 @@ function abrirFechar(m,sit,dre){if(fechada(m))return;const R=M.resumoFechamento(
  modal(`Fechar a competência · ${M.nomeMes(m)}`,`<p>Com a competência fechada, o balancete, o razão e os anexos de ${esc(M.nomeMes(m))} não mudam até alguém reabrir (com o motivo). A conferência e a DRE de agora ficam guardadas.</p>
  <div class="listline"><span><strong>Conferência</strong><br><span class="caption">${R.ok} de ${R.itens} em dia${pend.length?` · pendências: ${esc(pend.map(i=>i.titulo).join('; '))}`:''}</span></span><span class="badge ${pend.length?'warn':'ok'}">${pend.length?pend.length+' pendência'+(pend.length>1?'s':''):'Conferido'}</span></div>
  ${R.dre?`<div class="listline"><span><strong>DRE daqui</strong> (${esc(R.dre.fonte||'estimada')})<br><span class="caption">Receita bruta ${brl(R.dre.receita)} · EBITDA ${brl(R.dre.ebitda)} · lucro líquido ${brl(R.dre.ll)}</span></span></div>`:''}
- <label for="cpLucro">Lucro líquido da DRE do escritório (opcional)</label><input id="cpLucro" inputmode="decimal" placeholder="Ex.: 8.280,00" style="width:100%">
+ <label for="cpLucro">Lucro líquido da DRE do escritório (opcional)</label><input id="cpLucro" inputmode="decimal" placeholder="Ex.: 8.280,00" style="width:100%" value="${(x=>x?esc(Number(x.valores.lucro_liquido).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})):'')(dreDoMes(m))}">${dreDoMes(m)?`<span class="caption">Lido da DRE do escritório anexada (${esc(dreDoMes(m).nome)}).</span>`:''}
  <label for="cpExpl">Explicação ${pend.length?'(obrigatória: há pendência)':'(obrigatória se o lucro do escritório for diferente)'}</label><textarea id="cpExpl" rows="3" style="width:100%" placeholder="O que ficou diferente e por quê"></textarea>
  <div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-cp="fechar-ok">${icon('shield')} Fechar a competência</button></div>`)}
 const valor=sel=>String(document.querySelector(sel)?.value??'').trim();
@@ -164,6 +165,70 @@ async function reabrir(motivo0=valor('#cpMotivo')){const s=st;if(s?.fase!=='reab
   esquecer(m);st=null;closeModal();render();toast(`Competência ${M.nomeMes(m)} reaberta.`)}
  catch(e){toast('Não foi possível reabrir: '+(e.message||e))}}
 
+// ───────── Vários arquivos de uma vez (Etapa 3) ─────────
+// A fila: cada arquivo com o tipo e o mês reconhecidos (dá para trocar). Os PDFs (DRE e outros) são anexados de uma vez;
+// o balancete e o razão abrem a conferência deles já com o arquivo (um de cada vez: nada é gravado sem conferir).
+const TIPOS=[['balancete','Balancete'],['razao','Razão'],['dre','DRE do escritório'],['outros','Outro anexo']],ROT_TIPO=Object.fromEntries(TIPOS);
+const ORDEM={balancete:0,razao:1,dre:2,outros:3};
+let fila=[];
+const extDe=n=>String(n||'').split('.').pop().toLowerCase();
+// As primeiras linhas do arquivo (para reconhecer) ou, na DRE, as das primeiras páginas.
+async function linhasDe(file,max=80,paginas=3){const ext=extDe(file.name),buf=await file.arrayBuffer();
+ if(['xlsx','xls','ods','xlsm'].includes(ext)){const wb=XLSX.read(buf,{type:'array',cellDates:false,sheetRows:max});return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:'',blankrows:false})}
+ if(ext==='pdf'){if(!window.Razao?.linhasDoPdf)return [];return (await Razao.linhasDoPdf(buf,null,paginas)).rows.slice(0,max*4)}
+ let t=new TextDecoder('utf-8').decode(buf.slice(0,400000));if(t.includes('\uFFFD'))t=new TextDecoder('windows-1252').decode(buf.slice(0,400000));
+ const ls=t.split(/\r?\n/).slice(0,max).join('\n'),sep=ext==='tsv'?'\t':[';','\t',','].sort((a,z)=>ls.split(z).length-ls.split(a).length)[0];
+ try{return parseDelimited(ls,sep)}catch{return ls.split('\n').map(l=>[l])}}
+async function reconhecer(it){it.status='lendo';paintFila();
+ try{const linhas=await linhasDe(it.file);const c=M.classificarArquivo({nome:it.nome,linhas,ext:it.ext});Object.assign(it,{tipo:c.tipo,mes:c.mes||it.mes,motivo:c.motivo,origemMes:c.origemMes||'mês aberto na tela'});
+  if(it.tipo==='dre')await lerDreDe(it);it.status='pronto'}
+ catch(e){it.status='erro';it.msg='Não foi possível ler: '+(e.message||e)}
+ paintFila()}
+async function lerDreDe(it){try{const linhas=extDe(it.nome)==='pdf'?await linhasDe(it.file,400,10):await linhasDe(it.file,400);const d=M.lerDRE(linhas,TableImport.num);it.dre=d.ok?d:null;
+  if(d.ok&&d.periodo&&!d.acumulado)it.mes=d.periodo.mes}catch{it.dre=null}}
+function abrirFila(files){const novos=[...(files||[])].filter(f=>f&&f.size).map(f=>({id:uid(),file:f,nome:f.name,ext:extDe(f.name),tipo:'outros',mes:month,motivo:'',origemMes:'',status:'novo',msg:''}));
+ if(!novos.length)return;fila=fila.filter(x=>x.status!=='feito').concat(novos);mostrarFila();for(const it of novos)reconhecer(it)}
+function mostrarFila(){modal('Arquivos do escritório','<div id="cpFila"></div>');document.querySelector('.modalback .modal')?.classList.add('modalwide');paintFila()}
+const pendentes=()=>fila.filter(x=>x.status!=='feito');
+function avisosFila(){const a=[],por=new Map();for(const x of pendentes()){if(x.tipo==='balancete'||x.tipo==='razao'){const k=x.tipo+x.mes;por.set(k,(por.get(k)||0)+1)}}
+ for(const [k,n] of por)if(n>1)a.push(`${n} arquivos de ${k.startsWith('razao')?'razão':'balancete'} para ${M.nomeMes(k.replace(/^(razao|balancete)/,''))}: só o último que você gravar vale (os outros ficam no histórico).`);return a}
+function filaHtml(){const P=fila.slice().sort((a,b)=>(a.status==='feito')-(b.status==='feito')||ORDEM[a.tipo]-ORDEM[b.tipo]||String(a.mes).localeCompare(String(b.mes)));
+ const anexaveis=pendentes().filter(x=>(x.tipo==='dre'||x.tipo==='outros')&&x.status==='pronto'&&!fechada(x.mes));
+ const linha=x=>{const fx=fechada(x.mes),lendo=x.status==='lendo'||x.status==='novo';
+  const acao=x.status==='feito'?`<span class="badge ok">${esc(x.msg||'Feito')}</span>`:x.status==='erro'?`<span class="badge bad">Erro</span>`:lendo?'<span class="caption">Lendo…</span>':fx?'<span class="badge warn">Competência fechada</span>'
+   :x.tipo==='balancete'||x.tipo==='razao'?`<button class="small primary" data-cp-fila="conferir" data-id="${x.id}">Conferir e gravar</button>`:'<span class="caption">Anexar abaixo</span>';
+  const achei=x.status==='erro'?esc(x.msg):lendo?'':`${esc(x.motivo||'')}${x.origemMes?` · mês pelo ${esc(x.origemMes)}`:''}${x.dre?`<br>Lucro líquido ${brl(x.dre.valores.lucro_liquido)}${x.dre.acumulado?` (acumulado de ${esc(x.dre.periodo.de.split('-').reverse().join('/'))} a ${esc(x.dre.periodo.ate.split('-').reverse().join('/'))})`:''}${x.dre.valores.receita_bruta!=null?` · receita bruta ${brl(x.dre.valores.receita_bruta)}`:''}`:x.tipo==='dre'?'<br>Não achei o lucro líquido no arquivo: ele fica só anexado.':''}`;
+  const trava=x.status==='feito'||lendo?'disabled':'';
+  return `<tr><td style="white-space:normal">${esc(x.nome)}</td><td><select data-cp-tipo="${x.id}" aria-label="Tipo de ${esc(x.nome)}" ${trava}>${TIPOS.map(([k,l])=>`<option value="${k}" ${x.tipo===k?'selected':''}>${l}</option>`).join('')}</select></td>
+   <td><input type="month" data-cp-mes="${x.id}" value="${esc(x.mes||'')}" aria-label="Competência de ${esc(x.nome)}" ${trava}></td><td class="caption" style="white-space:normal">${achei}</td><td>${acao}</td></tr>`};
+ const av=avisosFila();
+ return `<p class="caption">Solte ou escolha todos os arquivos do escritório (de um ou de vários meses). Reconheço o tipo e o mês de cada um; confira e troque se precisar. Nada é gravado sem você confirmar: os PDFs são anexados no botão abaixo, e o balancete e o razão abrem a conferência deles, um de cada vez.</p>
+ <label class="small upbtn" style="margin:6px 0">${icon('upload')} Escolher mais arquivos<input type="file" multiple data-cp-varios="1" hidden></label>
+ ${av.map(t=>`<div class="notice">${esc(t)}</div>`).join('')}
+ <div class="tablewrap" style="max-height:56vh"><table><thead><tr><th>Arquivo</th><th>Tipo</th><th>Competência</th><th>O que achei</th><th></th></tr></thead><tbody>${P.map(linha).join('')||'<tr><td colspan="5" class="empty">Nenhum arquivo na fila.</td></tr>'}</tbody></table></div>
+ <div class="modalfoot"><button data-action="close">Fechar</button><button class="primary" data-cp-fila="anexar" ${anexaveis.length?'':'disabled'}>Anexar ${anexaveis.length?`os ${anexaveis.length} `:''}PDF${anexaveis.length===1?'':'s'} e anexos</button></div>`}
+function paintFila(){const el=document.querySelector('#cpFila');if(!el)return;el.innerHTML=filaHtml();
+ document.querySelectorAll('[data-cp-tipo]').forEach(x=>x.onchange=async()=>{const it=fila.find(y=>y.id===x.dataset.cpTipo);if(!it)return;it.tipo=x.value;if(it.tipo==='dre'&&!it.dre){it.status='lendo';paintFila();await lerDreDe(it);it.status='pronto'}paintFila()});
+ document.querySelectorAll('[data-cp-mes]').forEach(x=>x.onchange=()=>{const it=fila.find(y=>y.id===x.dataset.cpMes);if(it&&M.ehComp(x.value)){it.mes=x.value;it.origemMes='escolhido por você';paintFila()}});
+ const v=document.querySelector('[data-cp-varios="1"]');if(v)v.onchange=e=>abrirFila(e.target.files)}
+// Anexa um arquivo à competência (o botão "Anexar arquivo" da aba e a fila). A DRE do escritório é lida e os valores
+// ficam com o anexo (accounting_docs.dados), para a conferência do mês comparar com a DRE daqui.
+async function anexar(m,tipo,file,dados){if(!file)return false;if(fechada(m)){toast(`A competência ${M.nomeMes(m)} está fechada: reabra (com o motivo) para anexar.`);return false}
+ if(tipo==='dre'&&dados===undefined){const it={file,nome:file.name};await lerDreDe(it);dados=it.dre}
+ const id=uid(),doc={id,month:m,tipo,nome:file.name,size:file.size,time:new Date().toISOString(),path:null,...(dados?{dados:{valores:dados.valores,periodo:dados.periodo,acumulado:dados.acumulado,coluna:dados.coluna,achadas:dados.achadas}}:{})};
+ if(nuvem()){const path=`${Cloud.ws}/${m}/${id}-${file.name.replace(/[^\w.\-]+/g,'_')}`;const {error}=await Cloud.client.storage.from('contabil').upload(path,file,{upsert:false});if(error){toast('Falha ao enviar '+file.name+': '+error.message);return false}doc.path=path}
+ db.accDocs=(db.accDocs||[]).concat(doc);audit('Documento contábil anexado',`${m} · ${tipo} · ${file.name}${dados?' · DRE lida: lucro líquido '+brl(dados.valores.lucro_liquido):''}`);return true}
+async function anexarFila(){const xs=pendentes().filter(x=>(x.tipo==='dre'||x.tipo==='outros')&&x.status==='pronto'&&!fechada(x.mes));let n=0;
+ for(const x of xs){x.status='lendo';paintFila();if(await anexar(x.mes,x.tipo,x.file,x.tipo==='dre'?x.dre:null)){x.status='feito';x.msg=`Anexado em ${M.nomeMes(x.mes)}`;n++}else x.status='pronto';paintFila()}
+ render();if(n)toast(`${n} arquivo${n>1?'s':''} anexado${n>1?'s':''}.`)}
+function conferirFila(id){const it=fila.find(x=>x.id===id);if(!it||fechada(it.mes))return;closeModal();
+ if(it.tipo==='balancete')importar(it.mes,{arquivo:it.file,aoGravar:(m,res)=>{it.status='feito';it.msg=`Versão ${res.versao} gravada`;if(pendentes().length)toast(`Ainda há ${pendentes().length} arquivo(s) na fila: "Continuar os arquivos" na aba Competência.`)}});
+ else if(it.tipo==='razao'&&window.Razao){it.status='feito';it.msg='Aberto na conferência do razão';Razao.importar({file:it.file,competencia:it.mes})}}
+// a DRE do escritório lida e anexada ao mês (a mais nova), se houver
+function dreLida(m){const d=(db.accDocs||[]).filter(x=>x.month===m&&x.tipo==='dre'&&x.dados?.valores?.lucro_liquido!=null).sort((a,b)=>String(b.time).localeCompare(String(a.time)))[0];return d?{...d.dados,nome:d.nome}:null}
+const dreDoMes=m=>{const d=dreLida(m);return d&&!d.acumulado?d:null};
+function botaoVarios(){const n=pendentes().length;return `<label class="small upbtn">${icon('upload')} Vários arquivos<input type="file" multiple data-cp-varios="1" hidden></label>${n?`<button class="small" data-cp-fila="mostrar">Continuar os arquivos (${n})</button>`:''}`}
+
 // ───────── Pedaços da aba Competência ─────────
 // O aviso da competência fechada (com a DRE de agora × a do fechamento) ou o botão de fechar.
 function fechamentoHtml(m,sit,dre){const e=estado(m);if(e.carregando)return '';
@@ -182,7 +247,9 @@ function historicoHtml(m){const h=historico(m),fx=fechada(m);if(h.carregando)ret
  return `<div class="card" style="margin-bottom:22px"><div class="cardhead"><div><h2>Histórico de ${esc(M.nomeMes(m))}</h2><p class="caption">Cada importação do balancete é uma versão; trocar ou limpar deixa a anterior aqui, e ela pode voltar.</p></div>${icon('clock')}</div>
  ${h.erro?`<p class="caption red">Não foi possível abrir o histórico: ${esc(h.erro)}</p>`:''}${vs?`<h3 style="margin:6px 0">Versões do balancete</h3>${vs}`:''}${ev?`<h3 style="margin:12px 0 6px">O que aconteceu</h3>${ev}`:''}</div>`}
 
+document.addEventListener('change',e=>{const x=e.target;if(x?.dataset?.cpVarios&&!x.closest('#cpFila')){abrirFila(x.files);x.value=''}});
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.cpFila){if(d.cpFila==='mostrar')mostrarFila();else if(d.cpFila==='anexar'){b.disabled=true;await anexarFila()}else if(d.cpFila==='conferir')conferirFila(d.id);return}
  if(d.cpVoltar){const v=d.versao;modal('Voltar uma versão do balancete',`<p>Voltar a versão ${esc(v)} do balancete de ${esc(M.nomeMes(month))}? Ela vira uma versão nova e passa a valer; a versão em uso fica no histórico.</p><div class="modalfoot"><button data-action="close">Cancelar</button><button class="primary" data-cp-voltarok="${esc(d.cpVoltar)}">Voltar a versão ${esc(v)}</button></div>`);return}
  if(d.cpVoltarok){b.disabled=true;await restaurar(d.cpVoltarok);return}
  if(d.cpArquivo){if(!nuvem())return;const {data,error}=await Cloud.client.storage.from('contabil').createSignedUrl(d.cpArquivo,300);if(error)return toast(error.message);window.open(data.signedUrl,'_blank','noopener');return}
@@ -195,6 +262,6 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   case'reabrir-ok':b.disabled=true;await reabrir(undefined);b.disabled=false;break;
  }});
 
-window.Competencia={importar,limpar,restaurar,estado,fechada,historico,versaoAtiva,fechamentoHtml,botaoFechar,historicoHtml,
- _teste:{abrir,preparar,gravar,fechar,reabrir,abrirFechar,abrirReabrir,estadoJanela:()=>st,corpo:()=>st&&corpo(),cache}};
+window.Competencia={abrirFila,anexar,dreLida,botaoVarios,importar,limpar,restaurar,estado,fechada,historico,versaoAtiva,fechamentoHtml,botaoFechar,historicoHtml,
+ _teste:{fila:()=>fila,filaHtml,reconhecer,anexarFila,conferirFila,abrir,preparar,gravar,fechar,reabrir,abrirFechar,abrirReabrir,estadoJanela:()=>st,corpo:()=>st&&corpo(),cache}};
 })();

@@ -220,19 +220,25 @@ function situacaoMes(m){const bal=db.accLines.filter(l=>l.month===m&&l.kind==='b
    add(n?'erro':'ok',n?`Razão × balancete não fecha: ${n} conta(s)`:'Razão × balancete fecha conta a conta',n?'As diferenças estão na aba Razão, conta a conta.':`${F.fecham} de ${F.comparadas} contas comparadas fecham`,btnRazao('Ver o fecho'))}
   const {contas}=movimentos(m),sem=contas.filter(y=>!db.accMap[y.conta]&&suggest(y.conta,y.descricao)!=='ignorar').length;
   if(contas.length)add(sem?'pend':'ok',sem?`${sem} conta(s) de resultado sem linha da DRE confirmada`:'Contas de resultado com linha da DRE confirmada',sem?'A DRE já usa a linha sugerida; confirme ou troque logo abaixo.':'');
-  const dre=docs.filter(y=>y.tipo==='dre');add(dre.length?'ok':'info',dre.length?'DRE do escritório anexada':'DRE do escritório não anexada',dre.length?esc(dre.map(y=>y.nome).join(', ')):'Recomendado: anexe o PDF para comparar com a DRE daqui.')}
+  const dre=docs.filter(y=>y.tipo==='dre'),lida=window.Competencia?.dreLida(m),cmp=lida&&window.CompetenciaMotor?CompetenciaMotor.compararDRE(lida,m,mesesEntre(lida.periodo?.de?.slice(0,7)||m,lida.periodo?.ate?.slice(0,7)||m).map(x=>{const d=dreMes(x,'contabil');return [x,{fonte:d.fonte,ll:d.v['=ll'],receita:d.v.receita}]})):null;
+  if(cmp){const per=cmp.acumulado?` (acumulado de ${monthLabel(cmp.de)} a ${monthLabel(cmp.ate)})`:'',rec=cmp.receitaEscritorio!=null?` Receita bruta: escritório ${money(cmp.receitaEscritorio)} × daqui ${money(cmp.receitaDaqui)}.`:'';
+   if(cmp.falta.length)add('info','DRE do escritório lida'+per,`Lucro líquido do escritório ${money(cmp.escritorio)}. Para comparar, faltam a contabilidade de ${cmp.falta.map(monthLabel).join(', ')}.`);
+   else if(cmp.fecha)add('ok','DRE do escritório = DRE daqui'+per,`Lucro líquido ${money(cmp.escritorio)}.${rec}`);
+   else add('erro','DRE do escritório diferente da daqui'+per,`Lucro líquido: escritório ${money(cmp.escritorio)} × daqui ${money(cmp.daqui)} (diferença ${money(cmp.dif)}).${rec} Confira as contas classificadas como "ignorar" e as contas novas.`)}
+  else add(dre.length?'ok':'info',dre.length?'DRE do escritório anexada':'DRE do escritório não anexada',dre.length?esc(dre.map(y=>y.nome).join(', '))+(dre.some(y=>/\.pdf$/i.test(y.nome))?' · os valores não foram lidos (PDF sem texto ou sem a linha do lucro líquido)':''):'Recomendado: anexe o PDF: os valores são lidos e comparados com a DRE daqui.')}
  const pend=itens.filter(i=>i.estado==='pend'||i.estado==='erro').length;
  return {itens,pend,erro:itens.some(i=>i.estado==='erro'),arquivos:!!(bal.length||temRz||docs.length),carregando:!!x.carregando}}
 const rotSit=s=>!s.arquivos?['','Sem arquivos']:s.carregando?['info','Carregando…']:s.pend?[s.erro?'bad':'warn',`${s.pend} pendência${s.pend>1?'s':''}`]:['ok','Conferido'];
 const ESTADO_C={ok:['ok','OK'],pend:['warn','Pendente'],erro:['bad','Diferença'],info:['info','Info']};
 const TIPOS_DOC=[['dre','DRE do escritório'],['outros','Outros (apurações, guias, folha…)'],['razao','Razão (arquivo)'],['balancete','Balancete (arquivo)']],TIPO_DOC=Object.fromEntries(TIPOS_DOC);
 // Os 12 meses que terminam na competência do topo (o mês tem arquivo ou não).
+function mesesEntre(de,ate){const out=[];let [y,m]=de.split('-').map(Number);for(let i=0;i<36;i++){const k=`${y}-${String(m).padStart(2,'0')}`;if(k>ate)break;out.push(k);m++;if(m>12){m=1;y++}}return out}
 function mesesFaixa(n=12){const [y,mm]=month.split('-').map(Number);return Array.from({length:n},(_,i)=>new Date(y,mm-n+i,15).toLocaleDateString('sv-SE').slice(0,7))}
 function competenciaView(s){const C=window.Competencia,fx=fechadaC(month),docs=db.accDocs.filter(d=>d.month===month),bal=db.accLines.filter(l=>l.month===month&&l.kind==='balancete'),rz=window.Razao?.lancamentos(month),rzAnt=db.accLines.filter(l=>l.month===month&&l.kind==='razao').length,cloud=window.Cloud?.ws,[tom,txt]=rotSit(s);
  const faixa=mesesFaixa().map(m=>{const [t,l]=fechadaC(m)?['ok','Fechada']:rotSit(m===month?s:situacaoMes(m));return `<button class="ctmes ${m===month?'active':''}" data-g-mes="${m}" aria-label="${esc(monthLabel(m)+': '+l)}" ${m===month?'aria-current="true"':''}><strong>${monthLabel(m)}</strong><span class="badge ${t}">${l}</span></button>`}).join('');
  const linhaArq=(t,det,ok,botoes,opcional)=>`<div class="listline"><span><strong>${t}</strong> <span class="badge ${ok?'ok':opcional?'info':'warn'}">${ok?'Recebido':opcional?'Opcional':'Pendente'}</span><br><span class="caption">${det}</span></span><div class="row wrap" style="justify-content:flex-end">${botoes}</div></div>`;
  const temRz=rz!=null||rzAnt>0,va=C?.versaoAtiva(month),so=h=>fx?'':h;
- const arquivos=`<div class="card"><div class="cardhead"><div><h2>Arquivos de ${monthLabel(month)}</h2><p class="caption">Tudo o que o escritório manda para a competência entra aqui.</p></div></div>
+ const arquivos=`<div class="card ctarquivos"><div class="cardhead"><div><h2>Arquivos de ${monthLabel(month)}</h2><p class="caption">Tudo o que o escritório manda para a competência entra aqui.${C&&!fx?' Solte aqui vários arquivos de uma vez (de um ou de vários meses).':''}</p></div>${C&&!fx?`<div class="row wrap" style="justify-content:flex-end">${C.botaoVarios()}</div>`:''}</div>
  ${linhaArq('Razão',rz!=null?`${rz.toLocaleString('pt-BR')} lançamentos, validados na importação`:rzAnt?`${rzAnt.toLocaleString('pt-BR')} linhas da importação antiga (só os totais)`:'Planilha ou PDF do razão de todas as contas',temRz,`${so(btnImp('razao',temRz?'Importar de novo':'Importar razão'))}${rz!=null?btnRazao('Consultar'):''}${temRz?so('<button class="small quiet" data-g-clear="razao">Limpar</button>'):''}`,bal.length>0)}
  ${linhaArq('Balancete',bal.length?`${bal.length.toLocaleString('pt-BR')} contas importadas${va?` · versão ${va.versao}`:''}`:'Planilha do balancete do mês (uma linha por conta), conferida antes de gravar',bal.length>0,`${so(btnImp('balancete',bal.length?'Importar de novo':'Importar balancete'))}${bal.length?so('<button class="small quiet" data-g-clear="balancete">Limpar</button>'):''}`)}
  <div class="listline"><span><strong>Anexos</strong><br><span class="caption">PDFs e planilhas do escritório, guardados com a competência${cloud?'':' · modo local: o anexo fica só registrado (arquivos exigem o modo nuvem)'}</span></span>${so(`<div class="row wrap" style="justify-content:flex-end"><select id="gAnexoTipo" aria-label="Tipo do anexo">${TIPOS_DOC.map(([k,l])=>`<option value="${k}" ${ui.anexo===k?'selected':''}>${l}</option>`).join('')}</select><label class="small upbtn">${icon('file')} Anexar arquivo<input type="file" data-g-attach="escolher" hidden></label></div>`)}</div>
@@ -269,7 +275,7 @@ function importAccounting(kind){const razao=kind==='razao';if(fechadaC(month))re
   if(!out.length)return toast('Nenhuma linha válida encontrada. Confira o mapeamento das colunas.');
   db.accLines=db.accLines.filter(l=>!(l.month===month&&l.kind===kind)).concat(out);audit(`${razao?'Razão':'Balancete'} importado`,`${meta.file}: ${out.length} linhas · ${month}`);render();toast(`${out.length} linhas importadas.`)}})}
 
-async function attach(tipo,file){if(!file)return;if(fechadaC(month))return avisoFechada(month);const id=uid(),doc={id,month,tipo,nome:file.name,size:file.size,time:new Date().toISOString(),path:null};
+async function attach(tipo,file){if(!file)return;if(fechadaC(month))return avisoFechada(month);if(window.Competencia){if(await Competencia.anexar(month,tipo,file)){render();toast('Arquivo anexado.')}return}const id=uid(),doc={id,month,tipo,nome:file.name,size:file.size,time:new Date().toISOString(),path:null};
  if(window.Cloud?.ws){const path=`${Cloud.ws}/${month}/${id}-${file.name.replace(/[^\w.\-]+/g,'_')}`;const {error}=await Cloud.client.storage.from('contabil').upload(path,file,{upsert:false});if(error)return toast('Falha ao enviar: '+error.message);doc.path=path}
  db.accDocs.push(doc);audit('Documento contábil anexado',`${month} · ${tipo} · ${file.name}`);render();toast('Arquivo anexado.')}
 
@@ -299,6 +305,9 @@ function bindGestao(){const s=$('#gSearch');if(s)s.oninput=e=>{ui.search=e.targe
  $$('[data-g-map]').forEach(x=>x.onchange=()=>{db.accMap[x.dataset.gMap]={linha:x.value,descricao:x.dataset.desc};save();if(!ui.classif||ui.mapFilter==='pendentes')render()});
  $$('[data-g-exc]').forEach(x=>x.onchange=()=>{G().excluir[x.dataset.gExc]=x.checked;audit('Visão gerencial',(x.checked?'Excluída':'Incluída de volta')+' a conta '+x.dataset.gExc);render()});
  const at=$('#gAnexoTipo');if(at)at.onchange=()=>{ui.anexo=at.value};
+ // soltar vários arquivos no cartão "Arquivos do mês" abre a fila (web/competencia.js)
+ const ca=$('.ctarquivos');if(ca&&window.Competencia&&!fechadaC(month)){ca.ondragover=e=>{e.preventDefault();ca.classList.add('soltando')};ca.ondragleave=()=>ca.classList.remove('soltando');
+  ca.ondrop=e=>{e.preventDefault();ca.classList.remove('soltando');if(e.dataTransfer?.files?.length)Competencia.abrirFila(e.dataTransfer.files)}}
  $$('[data-g-attach]').forEach(x=>x.onchange=e=>attach(x.dataset.gAttach==='escolher'?($('#gAnexoTipo')?.value||'outros'):x.dataset.gAttach,e.target.files[0]))}
 
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
