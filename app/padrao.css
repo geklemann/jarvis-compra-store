@@ -314,7 +314,10 @@ body.padrao .rz2 .btn.pri{background:var(--jv-grad);border-color:transparent;col
 body.padrao .rz2 .rz2-mais{margin:-4px 0 14px}
 body.padrao .rz2 .rz2-atalhos .rzatalhos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
 body.padrao .rz2 .rz2-atalhos .rzatalho{justify-content:flex-start;height:44px;border-radius:12px;background:var(--jv-vidro);border:1px solid var(--jv-borda);font-size:13.5px}
-body.padrao .rz2 .jv-ini-sec{margin-top:18px}
+body.padrao .rz2 .jv-ini-sec{margin:26px 2px 12px}
+/* O respiro entre os blocos da tela inicial (18/12/2026, o dono: "não tem um espaço mínimo aqui entre os cards e os
+   debaixo"): os cartões, o corpo e cada linha de gráficos ficam a 16 px um do outro. */
+body.padrao .rz2>:is(.jv-ini-kpis,.jv-ini-corpo,.rzgrid,.rzcard)+:is(.jv-ini-corpo,.rzgrid,.rzcard){margin-top:16px}
 body.padrao .rz2 .rztexto{margin-top:14px}
 /* Os chips cabem ao lado das 9 abas (medido no navegador de 1280 a 1920 px): o nome da empresa sai do lado da marca (fica
    no chip e na linha de estado); o nome no chip encolhe até sobrar o ícone (erp.js › encaixarChips); de 1280 a 1535 px o

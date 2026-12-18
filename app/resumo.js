@@ -121,17 +121,19 @@ function spark(l,cls=''){const ok=l.filter(x=>x!=null);if(ok.length<2)return '';
  const ln=pts.map((p,i)=>`${i?'L':'M'}${W(p[0],1)},${W(p[1],1)}`).join(' ');
  return `<svg class="rzspark ${cls}" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${ln} L100,32 L0,32 Z"/><path class="l" d="${ln}"/><circle cx="${W(pts.at(-1)[0],1)}" cy="${W(pts.at(-1)[1],1)}" r="2.2"/></svg>`}
 const num=(v,fmt)=>`<span class="rznum" data-rz-num="${Number(v)||0}" data-rz-fmt="${fmt}">${fmt==='pct'?p1(v):fmt==='int'?Math.round(v):money(v)}</span>`;
-function veredito(P){const d=P.d,v=pct(d.v1,d.v0),lider=[...d.canais].filter(c=>c.v0).sort((a,b)=>pct(b.v,b.v0)-pct(a.v,a.v0))[0],mg=d.mg?.venda?d.mg.lucro/d.mg.venda:null,metaM=d.metas?.find(a=>a.ind==='margem')?.meta,partes=[];
+// Quem explica a semana (18/12/2026): numa semana que caiu, o canal que mais caiu (antes saía "caíram 5%, puxadas pelo
+// canal que subiu"); numa que subiu, o que mais subiu.
+function veredito(P){const d=P.d,v=pct(d.v1,d.v0),ord=[...d.canais].filter(c=>c.v0).sort((a,b)=>pct(b.v,b.v0)-pct(a.v,a.v0)),lider=ord[0],pior=ord.at(-1),mg=d.mg?.venda?d.mg.lucro/d.mg.venda:null,metaM=d.metas?.find(a=>a.ind==='margem')?.meta,partes=[];
  const tom=v==null?'':v>=PRz('resumo.semana_forte')?'Semana forte':v>=0?'Semana estável':v>PRz('resumo.semana_fraca')?'Semana mais fraca':'Semana de queda';
- partes.push(v==null?`Vendas de ${curto(d.v1)} na semana.`:`${tom}: vendas ${v>=0?'subiram':'caíram'} ${Math.abs(v).toFixed(1).replace('.',',')}% (${curto(d.v1)})${lider&&pct(lider.v,lider.v0)>0?`, puxadas pelo ${lider.c} (${fp(pct(lider.v,lider.v0))})`:''}.`);
+ partes.push(v==null?`Vendas de ${curto(d.v1)} na semana.`:`${tom}: vendas ${v>=0?'subiram':'caíram'} ${Math.abs(v).toFixed(1).replace('.',',')}% (${curto(d.v1)})${v>=0?(lider&&pct(lider.v,lider.v0)>0?`, puxadas pelo ${lider.c} (${fp(pct(lider.v,lider.v0))})`:''):(pior&&pct(pior.v,pior.v0)<0?`, com a maior queda no ${pior.c} (${fp(pct(pior.v,pior.v0))})`:'')}.`);
  if(mg!=null)partes.push(`Margem de ${p1(mg)}${metaM?mg*100>=metaM?`, acima da meta de ${String(metaM).replace('.',',')}%`:`, abaixo da meta de ${String(metaM).replace('.',',')}%`:''}.`);
  if(d.cx)partes.push(d.cx.negativos?`Atenção ao caixa: ${d.cx.negativos} dia(s) negativo(s) à frente.`:d.cx.min<d.cx.hoje*.4?`Caixa aperta em ${dBR(d.cx.dataMin)} (${curto(d.cx.min)}).`:'Caixa folgado nos próximos 30 dias.');
  partes.push(P.acoes.length?`${P.acoes.length} ${P.acoes.length>1?'pontos pedem':'ponto pede'} sua atenção.`:'Nada pendente.');
  return {txt:partes.join(' '),tom:v==null?'':v>=0?'bom':'ruim'}}
 function saudacao(){const h=new Date().getHours();return h<12?'Bom dia':h<18?'Boa tarde':'Boa noite'}
 
+const tile=(rot,valor,sub,sp,tom='',nav='')=>`<button type="button" class="rztile ${tom}" ${nav?`data-nav="${nav}"`:''}><span class="rzrot">${rot}</span><span class="rzval">${valor}</span><span class="rzsub">${sub}</span>${sp}</button>`;
 function blocoAbertura(P){const d=P.d,ve=veredito(P),v=pct(d.v1,d.v0),mg=d.mg?.venda?d.mg.lucro/d.mg.venda:null,mgAnt=P.margemSem.at(-2),hojeV=P.deHoje.reduce((s,o)=>s+o.gross,0);
- const tile=(rot,valor,sub,sp,tom='',nav='')=>`<button type="button" class="rztile ${tom}" ${nav?`data-nav="${nav}"`:''}><span class="rzrot">${rot}</span><span class="rzval">${valor}</span><span class="rzsub">${sub}</span>${sp}</button>`;
  return `<section class="rzhero ${ve.tom}" aria-label="Resumo da semana">
   <div class="rzhero-top"><div><p class="rzola">${saudacao()} · ${esc(window.Marca?.nome?.()||'')} · semana de ${dBR(d.w.ini)} a ${dBR(d.w.fim)}</p><h2 class="rzverd">${esc(ve.txt)}</h2></div>
    <div class="rzvivo" title="Vendas de hoje até agora"><span class="rzpulso" aria-hidden="true"></span><span>Hoje</span><strong>${num(hojeV,'brl')}</strong><small>${P.deHoje.length} pedido(s)</small></div></div>
@@ -143,18 +145,26 @@ function blocoAbertura(P){const d=P.d,ve=veredito(P),v=pct(d.v1,d.v0),mg=d.mg?.v
    ${tile('Pendências',num(P.acoes.length,'int'),P.acoes.length?`${curto(P.acoes.reduce((s,a)=>s+a.v,0))} em jogo`:'tudo em dia ✓',`<span class="rzchips">${P.acoes.slice(0,3).map(a=>`<i class="${a.tom}"></i>`).join('')}</span>`,P.acoes.length?'ouro':'','pending')}
   </div></section>`}
 
-function blocoVendas(P){const s=P.serie,X0=40,X1=788,Y0=22,Y1=262,mx=Math.max(1,...s.map(x=>Math.max(x.v,x.ant)),P.metaDia?P.metaDia*1.15:0),nice=(()=>{const p=10**Math.floor(Math.log10(mx)),f=mx/p;return (f<=2?2:f<=5?5:10)*p})();
- const x=i=>X0+(X1-X0)*i/(s.length-1),y=v=>Y1-(Y1-Y0)*v/nice,ln=k=>s.map((p,i)=>`${i?'L':'M'}${W(x(i),1)},${W(y(p[k]),1)}`).join(' ');
- const grade=[0,.5,1].map(f=>`<line class="g" x1="${X0}" x2="${X1}" y1="${W(y(nice*f),1)}" y2="${W(y(nice*f),1)}"/><text class="ax" x="${X0-8}" y="${W(y(nice*f)+4,1)}" text-anchor="end">${f?eixo(nice*f):'0'}</text>`).join('');
- const meta=P.metaDia?`<rect class="meta" x="${X0}" width="${X1-X0}" y="${W(y(P.metaDia*1.1),1)}" height="${W(y(P.metaDia*.9)-y(P.metaDia*1.1),1)}"/><text class="metat" x="${X1}" y="${W(y(P.metaDia*1.1)-5,1)}" text-anchor="end">meta diária ${curto(P.metaDia)}</text>`:'';
+// A curva suave das linhas (18/12/2026, pedido do dono: gráficos "menores e mais bonitos"): Catmull-Rom em Bézier, com
+// os pontos de controle presos entre os dois vizinhos (a curva não passa do pico nem afunda abaixo do zero).
+function curva(pts){if(pts.length<3)return pts.map((p,i)=>`${i?'L':'M'}${W(p[0],1)},${W(p[1],1)}`).join(' ');
+ const prende=(v,a,b)=>Math.min(Math.max(v,Math.min(a,b)),Math.max(a,b));let d=`M${W(pts[0][0],1)},${W(pts[0][1],1)}`;
+ for(let i=0;i<pts.length-1;i++){const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||p2;
+  const c1=[p1[0]+(p2[0]-p0[0])/6,prende(p1[1]+(p2[1]-p0[1])/6,p1[1],p2[1])],c2=[p2[0]-(p3[0]-p1[0])/6,prende(p2[1]-(p3[1]-p1[1])/6,p1[1],p2[1])];
+  d+=` C${W(c1[0],1)},${W(c1[1],1)} ${W(c2[0],1)},${W(c2[1],1)} ${W(p2[0],1)},${W(p2[1],1)}`}return d}
+// alto: a altura do desenho (a tela inicial usa 210, mais baixo que os 288 de antes; o modo TV escolhe a dele).
+function blocoVendas(P,{alto=210}={}){const s=P.serie,X0=40,X1=788,Y0=22,Y1=alto-26,mx=Math.max(1,...s.map(x=>Math.max(x.v,x.ant)),P.metaDia?P.metaDia*1.15:0),nice=(()=>{const p=10**Math.floor(Math.log10(mx)),f=mx/p;return (f<=2?2:f<=5?5:10)*p})();
+ const x=i=>X0+(X1-X0)*i/(s.length-1),y=v=>Y1-(Y1-Y0)*v/nice,ln=k=>curva(s.map((p,i)=>[x(i),y(p[k])]));
+ const grade=[0,.5,1].map(f=>`<line class="g${f?' gt':''}" x1="${X0}" x2="${X1}" y1="${W(y(nice*f),1)}" y2="${W(y(nice*f),1)}"/><text class="ax" x="${X0-8}" y="${W(y(nice*f)+4,1)}" text-anchor="end">${f?eixo(nice*f):'0'}</text>`).join('');
+ const meta=P.metaDia?`<rect class="meta" x="${X0}" width="${X1-X0}" y="${W(y(P.metaDia*1.1),1)}" height="${W(y(P.metaDia*.9)-y(P.metaDia*1.1),1)}" rx="3"/><text class="metat" x="${X1}" y="${W(y(P.metaDia*1.1)-5,1)}" text-anchor="end">meta diária ${curto(P.metaDia)}</text>`:'';
  const segs=s.map((p,i)=>i&&new Date(p.d+'T12:00:00').getDay()===1?`<text class="ax" x="${W(x(i),1)}" y="${Y1+18}" text-anchor="middle">${dBR(p.d)}</text>`:'').join('');
  const marcos=P.marcos.map(m=>{const i=s.findIndex(p=>p.d===m.data);if(i<0)return '';return `<line class="mk" x1="${W(x(i),1)}" x2="${W(x(i),1)}" y1="${Y0}" y2="${Y1}"/><g class="mkf" transform="translate(${W(x(i),1)},${Y0})"><circle r="4"/></g><text class="mkt" x="${W(x(i)+7,1)}" y="${Y0+4}">${esc(m.texto)}</text>`}).join('');
  const alvo=s.map((p,i)=>`<rect class="hit" x="${W(x(i)-(X1-X0)/(s.length-1)/2,1)}" y="${Y0}" width="${W((X1-X0)/(s.length-1),1)}" height="${Y1-Y0}" data-tip="${esc(`<b>${new Date(p.d+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'})}</b><br>${money(p.v)} · ${p.n} pedidos<br><span>${esc(P.cmp.modo==='ano'?`Ano passado (${new Date(P.cmp.dia(p.d)+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'})})`:P.cmp.rot)}: ${money(p.ant)}</span>`)}" data-i="${i}"/>`).join('');
- const tot=s.reduce((a,p)=>a+p.v,0),ant=s.reduce((a,p)=>a+p.ant,0),ult=s.at(-1);
+ const tot=s.reduce((a,p)=>a+p.v,0),ant=s.reduce((a,p)=>a+p.ant,0),ult=s.at(-1),vLn=ln('v');
  return `<section class="card rzcard rzvendas"><div class="rzhead"><div><h3>Vendas por dia</h3><p class="caption">Últimas 8 semanas · ${curto(tot)} ${ant?`<b class="${tot>=ant?'green':'red'}">${fp(pct(tot,ant))}</b> vs. ${esc(P.cmp.vs)}`:''}</p></div>
   <div class="rzleg"><span><i class="lv"></i>Vendas</span><span><i class="la"></i>${esc(P.cmp.rot)}</span>${P.metaDia?'<span><i class="lm"></i>Meta</span>':''}</div></div>
-  <svg class="rzarea" viewBox="0 0 800 288" role="img" aria-label="Vendas por dia nas últimas 8 semanas"><defs><linearGradient id="rzgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(var(--ar))" stop-opacity=".38"/><stop offset="1" stop-color="rgb(var(--ar))" stop-opacity="0"/></linearGradient></defs>
-   ${grade}${meta}${marcos}<path class="ant" d="${ln('ant')}"/><path class="ar" d="${ln('v')} L${X1},${Y1} L${X0},${Y1} Z"/><path class="ln" d="${ln('v')}"/><circle class="pt" cx="${W(x(s.length-1),1)}" cy="${W(y(ult.v),1)}" r="4.5"/>${segs}<line class="cross" x1="0" x2="0" y1="${Y0}" y2="${Y1}"/>${alvo}</svg></section>`}
+  <svg class="rzarea" viewBox="0 0 800 ${alto}" role="img" aria-label="Vendas por dia nas últimas 8 semanas"><defs><linearGradient id="rzgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(var(--ar))" stop-opacity=".30"/><stop offset=".7" stop-color="rgb(var(--ar))" stop-opacity=".06"/><stop offset="1" stop-color="rgb(var(--ar))" stop-opacity="0"/></linearGradient></defs>
+   ${grade}${meta}${marcos}<path class="ant" d="${ln('ant')}"/><path class="ar" d="${vLn} L${X1},${Y1} L${X0},${Y1} Z"/><path class="ln" d="${vLn}"/><circle class="pth" cx="${W(x(s.length-1),1)}" cy="${W(y(ult.v),1)}" r="9"/><circle class="pt" cx="${W(x(s.length-1),1)}" cy="${W(y(ult.v),1)}" r="4.5"/>${segs}<line class="cross" x1="0" x2="0" y1="${Y0}" y2="${Y1}"/>${alvo}</svg></section>`}
 
 function blocoMetas(P){const NM={vendas:'Vendas',margem:'Margem',recebido:'Recebido'},T={ok:['No ritmo','ok'],atencao:['Atenção','warn'],abaixo:['Abaixo do ritmo','bad'],cedo:['Começo do mês','info'],futuro:['—',''],semdados:['Sem dados','']};
  const ms=P.metas||[];if(!ms.length)return `<section class="card rzcard rzmetas"><div class="rzhead"><h3>Metas do mês</h3></div><div class="rzvazio"><p>Defina metas de vendas, margem e recebido e acompanhe o ritmo aqui.</p><button class="small primary" data-nav="metas">Definir metas</button></div></section>`;
@@ -204,7 +214,7 @@ function eixoCaixa(mn,mx,y,Y1,X0){const t=(v,yy)=>`<text class="ax" x="${X0-6}" 
 function blocoCaixa(P){const D=P.diario;if(!D?.L?.length)return `<section class="card rzcard"><div class="rzhead"><h3>Caixa dos próximos 30 dias</h3></div><div class="rzvazio"><p>Cadastre a conta do banco e importe o extrato para ver a projeção do caixa.</p><button class="small primary" data-nav="cadcontas">Cadastrar conta</button></div></section>`;
  const L=D.L,vals=L.map(l=>l.saldo),mn=Math.min(0,...vals),mx=Math.max(...vals)*1.08||1,X0=50,X1=520,Y0=20,Y1=176,x=i=>X0+(X1-X0)*i/(L.length-1),y=v=>Y1-(Y1-Y0)*(v-mn)/(mx-mn||1);
  const iHoje=L.findIndex(l=>!l.real),fut=L.slice(Math.max(0,iHoje-1)),minF=fut.reduce((m,l)=>l.saldo<m.saldo?l:m,fut[0]),iMin=L.indexOf(minF);
- const ln=(a,b)=>L.slice(a,b).map((l,j)=>`${j?'L':'M'}${W(x(a+j),1)},${W(y(l.saldo),1)}`).join(' ');
+ const ln=(a,b)=>curva(L.slice(a,b).map((l,j)=>[x(a+j),y(l.saldo)]));
  const area=`${ln(Math.max(0,iHoje-1),L.length)} L${X1},${Y1} L${W(x(Math.max(0,iHoje-1)),1)},${Y1} Z`;
  const alvo=L.map((l,i)=>`<rect class="hit" x="${W(x(i)-(X1-X0)/(L.length-1)/2,1)}" y="${Y0}" width="${W((X1-X0)/(L.length-1),1)}" height="${Y1-Y0}" data-i="${i}" data-tip="${esc(`<b>${new Date(l.d+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'})}</b> · ${l.real?'realizado':'previsto'}<br>saldo ${money(l.saldo)}<br><span>entra ${money(l.e)} · sai ${money(l.x)}</span>`)}"/>`).join('');
  const neg=minF.saldo<0,tom=neg?'red':minF.saldo<D.hojeSaldo*.4?'gold':'green';
@@ -272,23 +282,26 @@ const serie=l=>(l||[]).filter(x=>x!=null&&Number.isFinite(Number(x)));
 const numK=(v,fmt)=>`<b class="jv-ini-n">${v==null?'—':num(v,fmt)}</b>`;
 // Dois blocos lado a lado; se um não tem o que mostrar, o outro ocupa a linha (sem buraco).
 const par=(a,b)=>a&&b?`<div class="rzgrid g11">${a}${b}</div>`:a||b||'';
+// Três blocos por linha, menores (18/12/2026, pedido do dono: gráficos "menores e mais bonitos"); os vazios saem e os
+// outros dividem a linha. Embaixo, caixa e mapa lado a lado e a vitrine na largura toda, com as fotos mais baixas.
+const trio=(...l)=>{const b=l.filter(Boolean);return b.length?`<div class="rzgrid rz3 n${b.length}">${b.join('')}</div>`:''};
 function viewJ2(){const P=painel(),d=P.d,t=texto(d),ve=veredito(P),v=pct(d.v1,d.v0),mg=d.mg?.venda?d.mg.lucro/d.mg.venda:null,mgAnt=P.margemSem.at(-2),hojeV=P.deHoje.reduce((s,o)=>s+o.gross,0);
- const acoes=acoesKit(P),vistas=agoraTodas?acoes:acoes.slice(0,8),mais=acoes.length-vistas.length,emJogo=P.acoes.reduce((s,a)=>s+a.v,0);
+ const acoes=acoesKit(P),vistas=agoraTodas?acoes:acoes.slice(0,8),mais=acoes.length-vistas.length,emJogo=P.acoes.reduce((s,a)=>s+a.v,0),nUrg=P.acoes.filter(a=>a.tom==='bad').length;
  const urg=acoes.filter(a=>a.tom!=='info').slice(0,3).map(a=>K.pilula(a.titulo,{cor:a.tom==='bad'?'verm':'ouro',href:`#agora:${a.id}`,icone:'alerta'})).join('');
  const barra=`<div class="rz2-barra"><p class="rz2-ola">${esc(saudacao())} · ${esc(window.Marca?.nome?.()||'')} · semana de ${dBR(d.w.ini)} a ${dBR(d.w.fim)}</p><div class="rzacoes"><button class="primary small" data-rs="copiar">${icon('doc2')} Copiar resumo</button><a class="btnlink small" data-rs-link="wa" href="#" target="_blank" rel="noopener">Enviar no WhatsApp</a><a class="btnlink small" data-rs-link="mail" href="#">Enviar por e-mail</a><button class="small" data-rs="imagem">${icon('imagem')} Imagem do resumo</button><button class="small" data-rs="tv">${icon('tv')} Modo TV</button></div></div>`;
- const heroi=K.htmlHeroi({titulo:K.htmlFrase(ve.txt),sub:'Busque um pedido, um SKU, um cliente, uma nota ou uma tela.<br>O Jarvis acha enquanto você digita.',
+ const heroi=K.htmlHeroi({titulo:K.htmlFrase(ve.txt),sub:'Busque um pedido, um SKU, um cliente, uma nota ou uma tela: o Jarvis acha enquanto você digita.',
   busca:{rotulo:'Buscar no Jarvis',placeholder:'Ex.: número do pedido, SKU, cliente, NF…',exemplos:['pedidos sem nota','ruptura','contas vencidas','caixa'],acao:{texto:`Hoje: ${money(hojeV)} · ${P.deHoje.length} pedido(s)`,href:'#nav:dashboard',icone:'raio'}},pilulas:urg});
  const pp=mg!=null&&mgAnt!=null?`${(mg-mgAnt>=0?'+':'')+((mg-mgAnt)*100).toFixed(1).replace('.',',')} p.p.`:'';
  const cartoes=K.htmlCartoes([
-  K.htmlCartaoG({rotulo:'Vendas da semana',icone:'carrinho',cor:'cor',selo:v==null?'':K.seloG(fp(v),v<0?'verm':'verde'),numero:numK(d.v1,'brl'),sub:`vs. semana anterior · ${d.n1} pedidos`,grafico:K.gSpark(serie(P.vendasSem),{rotulo:'Vendas das últimas 8 semanas'}),href:'#nav:dashboard',abrir:'Ver as vendas'}),
+  K.htmlCartaoG({rotulo:'Vendas da semana',icone:'carrinho',cor:'cor',selo:v==null?'':K.seloG(fp(v),v<0?'verm':'verde'),numero:numK(d.v1,'brl'),sub:`${d.n1} pedidos${d.n1?` · ticket médio ${money(d.v1/d.n1)}`:''}`,grafico:K.gSpark(serie(P.vendasSem),{rotulo:'Vendas das últimas 8 semanas'}),href:'#nav:dashboard',abrir:'Ver as vendas'}),
   K.htmlCartaoG({rotulo:'Margem de contribuição · 30 d',icone:'analise',cor:'roxo',selo:pp?K.seloG(pp,mg>=mgAnt?'verde':'verm'):'',numero:numK(mg,'pct'),sub:d.mg?`${curto(d.mg.lucro)} de lucro nos últimos 30 dias`:'Cadastre o custo dos produtos',grafico:K.gSpark(serie(P.margemSem),{cor:'var(--roxo)',rotulo:'Margem das últimas 8 semanas'}),href:'#nav:margem',abrir:'Ver a margem'}),
   K.htmlCartaoG({rotulo:'Caixa hoje',icone:'banco',cor:d.cx?.negativos?'verm':'azul',selo:d.cx?.negativos?K.seloG(`${d.cx.negativos} dia(s) negativo(s)`,'verm'):'',numero:numK(d.cx?d.cx.hoje:null,'brl'),sub:d.cx?`menor em 30 dias: ${curto(d.cx.min)} (${dBR(d.cx.dataMin)})`:'Importe o extrato do banco',grafico:K.gSpark(serie(P.caixaSem),{cor:'var(--azul)',rotulo:'Caixa das últimas 8 semanas'}),href:'#nav:fluxo',abrir:'Ver o fluxo de caixa'}),
-  K.htmlCartaoG({rotulo:'Pendências',icone:'alerta',cor:P.acoes.length?'ouro':'verde',numero:numK(P.acoes.length,'int'),sub:P.acoes.length?`${curto(emJogo)} em jogo`:'Tudo em dia',href:'#nav:pending',abrir:'Ver as pendências'})]);
+  K.htmlCartaoG({rotulo:'Pendências',icone:'alerta',cor:P.acoes.length?'ouro':'verde',selo:nUrg?K.seloG(`${nUrg} urgente(s)`,'verm'):'',numero:numK(P.acoes.length,'int'),sub:P.acoes.length?`${curto(emJogo)} em jogo`:'Tudo em dia',grafico:P.acoes.length?K.gRosca([['bad','var(--verm)'],['warn','var(--ouro)'],['info','var(--azul)']].map(([t,c])=>[P.acoes.filter(a=>a.tom===t).length,c]),{tam:52,esp:9,rotulo:'Pendências: urgentes, atenção e avisos'}):'',href:'#nav:pending',abrir:'Ver as pendências'})]);
  const direita=`<div data-rz-agora>${K.htmlAgoraLista(vistas,K.lerFeitas(ONDE()))}</div>${mais>0?`<button type="button" class="small rz2-mais" data-rz2-todas>Ver mais ${mais}</button>`:''}`
   +K.htmlBloco({titulo:'Atalhos do dia a dia',icone:'faisca',miolo:blocoAtalhos(),classe:'rz2-atalhos'});
  return `<div class="rz rz2">${barra}${heroi}${K.htmlSecao(`Sua loja · semana de ${dBR(d.w.ini)} a ${dBR(d.w.fim)}`)}${cartoes}
   ${K.htmlCorpo(`${blocoVendas(P)}${blocoFeed(P,8)}`,direita)}
-  ${K.htmlSecao('Mais da sua semana')}${par(blocoMetas(P),blocoCascata(P))}${par(blocoCanais(P),blocoMapa(P))}${par(blocoCaixa(P),blocoVitrine(P))}
+  ${K.htmlSecao('Mais da sua semana')}${trio(blocoMetas(P),blocoCascata(P),blocoCanais(P))}${par(blocoCaixa(P),blocoMapa(P))}${blocoVitrine(P)}
   <details class="card rzcard rztexto"><summary><h3>Texto pronto para WhatsApp e e-mail</h3><span class="caption">Semana de ${dBR(d.w.ini)} a ${dBR(d.w.fim)}</span></summary><pre class="rstexto">${esc(t)}</pre></details>
   <div id="rzTip" class="rztip" role="tooltip" hidden></div></div>`}
 // Até o kit carregar (uma vez por sessão, em milissegundos): o esqueleto no lugar do painel.
@@ -336,26 +349,39 @@ function imagem(){const P=painel(),d=P.d,c=document.createElement('canvas');c.wi
   try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:'Resumo da semana'});return}}catch{}
   const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('Imagem do resumo baixada. Mande no WhatsApp ou no e-mail.')},'image/png')}
 
-// Modo TV: tela cheia com os painéis girando a cada 12 s (setas trocam, Esc sai).
+// Modo TV (18/12/2026, pedido do dono: "tudo numa única página, para não precisar ficar alternando"): um painel só, numa
+// tela de 1680 × 945 (16:9) que cresce ou encolhe inteira até caber na TV. No alto, a frase da semana e os 5 números;
+// embaixo, vendas por dia, metas, cascata, canais, caixa, mapa e vitrine, com os pedidos de hoje e o que fazer primeiro na
+// coluna da direita. Os dados se refazem a cada minuto (antes: 5 telas girando a cada 12 s). Esc ou Sair fecha.
+const TV_L=1680,TV_A=945;
+function blocoTvTopo(P){const d=P.d,ve=veredito(P),v=pct(d.v1,d.v0),mg=d.mg?.venda?d.mg.lucro/d.mg.venda:null,hojeV=P.deHoje.reduce((s,o)=>s+o.gross,0),emJogo=P.acoes.reduce((s,a)=>s+a.v,0);
+ return `<section class="rztv-kpis rzhero ${ve.tom}" aria-label="Resumo da semana"><div class="rztv-verd"><p class="rzola">${saudacao()} · semana de ${dBR(d.w.ini)} a ${dBR(d.w.fim)}</p><h2 class="rzverd">${esc(ve.txt)}</h2></div>
+  ${tile('<span class="rzpulso" aria-hidden="true"></span> Hoje até agora',num(hojeV,'brl'),`${P.deHoje.length} pedido(s)${P.deHoje.length?` · ticket ${money(hojeV/P.deHoje.length)}`:''}`,spark(P.serie.slice(-14).map(x=>x.v)),'rztv-hoje')}
+  ${tile('Vendas da semana',num(d.v1,'brl'),`<b class="${v!=null&&v<0?'red':'green'}">${fp(v)}</b> vs. anterior · ${d.n1} pedidos`,spark(P.vendasSem))}
+  ${tile('Margem · 30 d',mg==null?'—':num(mg,'pct'),d.mg?`${curto(d.mg.lucro)} de lucro`:'cadastre o custo dos produtos',spark(P.margemSem,'roxo'))}
+  ${tile('Caixa hoje',d.cx?num(d.cx.hoje,'brl'):'—',d.cx?`menor em 30 d: ${curto(d.cx.min)}`:'importe o extrato do banco',spark(P.caixaSem,'azul'),d.cx?.negativos?'alerta':'')}
+  ${tile('Pendências',num(P.acoes.length,'int'),P.acoes.length?`${curto(emJogo)} em jogo`:'tudo em dia ✓',`<span class="rzchips">${P.acoes.slice(0,4).map(a=>`<i class="${a.tom}"></i>`).join('')}</span>`,P.acoes.length?'ouro':'')}</section>`}
+/** O painel do modo TV (uma página): as áreas da grade têm nome (rztv.css › .rztv-grade). */
+function htmlTV(P=painel()){const em=(area,html)=>html?`<div class="rztv-a" style="grid-area:${area}">${html}</div>`:'';
+ return `<div class="rztv-grade">${em('kpi',blocoTvTopo(P))}${em('ven',blocoVendas(P,{alto:190}))}${em('met',blocoMetas(P))}${em('cas',blocoCascata(P))}${em('can',blocoCanais(P))}${em('cx',blocoCaixa(P))}${em('map',blocoMapa(P))}${em('vit',blocoVitrine(P))}${em('lado',`<div class="rztv-lado">${blocoFeed(P,5)}${blocoFila(P)}</div>`)}</div>`}
 let tv=null;
-function modoTV(){const P=painel(),slides=[`<div class="rztv-col">${blocoAbertura(P)}${blocoVendas(P)}</div>`,`<div class="rztv-col">${blocoMapa(P)}${blocoCanais(P)}</div>`,`<div class="rztv-col">${blocoMetas(P)}${blocoCascata(P)}</div>`,`<div class="rztv-col">${blocoFila(P)}${blocoFeed(P)}</div>`,`<div class="rztv-col">${blocoCaixa(P)}${blocoVitrine(P)}</div>`].filter((s)=>s&&s.replace(/<[^>]*>/g,'').trim());
- const el=document.createElement('div');el.className='rztv rz';el.setAttribute('role','dialog');el.setAttribute('aria-label','Modo TV');
- el.innerHTML=`<div class="rztv-top"><strong>${esc(window.Marca?.nome?.()||'Jarvis')}</strong><span class="rztv-rel"></span><div class="rztv-dots">${slides.map((_,i)=>`<i data-i="${i}"></i>`).join('')}</div><button class="small" data-rztv="sair">${icon('sair')} Sair</button></div><div class="rztv-s"></div><div id="rzTip" class="rztip" hidden></div>`;
- document.body.appendChild(el);let i=0;
- const ajustar=()=>{const s=el.querySelector('.rztv-s'),inner=el.querySelector('.rztv-in');if(!s||!inner)return;inner.style.transform='none';requestAnimationFrame(()=>{const w=inner.offsetWidth,h=inner.offsetHeight;if(w&&h)inner.style.transform=`scale(${Math.min(1.7,(s.clientWidth-12)/w,(s.clientHeight-12)/h)})`})};
- const ir=n=>{i=(n+slides.length)%slides.length;el.querySelector('.rztv-s').innerHTML=`<div class="rztv-in">${slides[i]}</div>`;el.querySelectorAll('.rztv-dots i').forEach((d,k)=>d.classList.toggle('on',k===i));animar();ajustar()};
+function modoTV(){const el=document.createElement('div');el.className='rztv rz';el.setAttribute('role','dialog');el.setAttribute('aria-label','Modo TV');
+ el.innerHTML=`<div class="rztv-in" style="width:${TV_L}px;height:${TV_A}px"><div class="rztv-top"><strong>${esc(window.Marca?.nome?.()||'Jarvis')}</strong><span class="rztv-rel"></span><span class="rztv-auto"><span class="rzpulso" aria-hidden="true"></span> Atualiza sozinho a cada minuto</span><button class="small" data-rztv="sair">${icon('sair')} Sair</button></div><div class="rztv-s"></div></div><div id="rzTip" class="rztip" hidden></div>`;
+ document.body.appendChild(el);
+ const ajustar=()=>{const inner=el.querySelector('.rztv-in');if(inner)inner.style.transform=`translate(-50%,-50%) scale(${Math.min(innerWidth/TV_L,innerHeight/TV_A)})`};
+ const desenhar=()=>{const s=el.querySelector('.rztv-s');if(!s)return;s.innerHTML=htmlTV(painel());animar()};
  addEventListener('resize',ajustar,{passive:true});
- const rel=()=>{const r=el.querySelector('.rztv-rel');if(r)r.textContent=new Date().toLocaleString('pt-BR',{weekday:'long',hour:'2-digit',minute:'2-digit'})};rel();
- const timer=setInterval(()=>ir(i+1),12000),relogio=setInterval(rel,30000);
+ const rel=()=>{const r=el.querySelector('.rztv-rel');if(r)r.textContent=new Date().toLocaleString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})};rel();
+ const timer=setInterval(desenhar,60000),relogio=setInterval(rel,30000);
  const sair=()=>{clearInterval(timer);clearInterval(relogio);removeEventListener('keydown',tecla,true);removeEventListener('resize',ajustar);el.remove();tv=null;try{if(document.fullscreenElement)document.exitFullscreen()}catch{}};
- const tecla=e=>{if(e.key==='Escape'){e.preventDefault();sair()}else if(e.key==='ArrowRight')ir(i+1);else if(e.key==='ArrowLeft')ir(i-1)};addEventListener('keydown',tecla,true);
- el.addEventListener('click',e=>{if(e.target.closest('[data-rztv="sair"]'))sair();else if(e.target.closest('.rztv-dots i'))ir(Number(e.target.dataset.i));else if(e.target.closest('[data-nav]')){sair()}});
+ const tecla=e=>{if(e.key==='Escape'){e.preventDefault();sair()}};addEventListener('keydown',tecla,true);
+ el.addEventListener('click',e=>{if(e.target.closest('[data-rztv="sair"]')||e.target.closest('[data-nav]'))sair()});
  document.addEventListener('fullscreenchange',function f(){if(!document.fullscreenElement&&tv){document.removeEventListener('fullscreenchange',f);sair()}});
- tv={sair};ir(0);try{el.requestFullscreen?.().catch(()=>{})}catch{}}
+ tv={sair};desenhar();ajustar();try{el.requestFullscreen?.().catch(()=>{})}catch{}}
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-rs]');if(!b)return;const k=b.dataset.rs;
  if(k==='copiar'){const t=texto(dados());navigator.clipboard?.writeText(t).then(()=>toast('Resumo copiado. Cole no WhatsApp ou no e-mail.'),()=>toast('Não consegui copiar.'))}
  else if(k==='imagem')imagem();else if(k==='tv'&&!tv)modoTV()});
 addPage('resumo','doc2','Resumo da semana',view,'Vendas, margem, caixa e o que pede ação, num painel só. Pronto para mandar à diretoria.','',bind);
-window.Resumo={redesenharAgora:()=>{if(K)redesenhar()},usarKit:m=>{K=m||null;kitFalhou=!m},comparacaoVendas,blocoCaixa,eixoCaixa,avisos:()=>new Date().getDay()===1?[['info','doc2','Resumo da semana pronto','Mande para a diretoria em um clique','resumo']]:[],painel,texto:()=>texto(dados())};
+window.Resumo={htmlTV:()=>htmlTV(),veredito,curva,redesenharAgora:()=>{if(K)redesenhar()},usarKit:m=>{K=m||null;kitFalhou=!m},comparacaoVendas,blocoCaixa,eixoCaixa,avisos:()=>new Date().getDay()===1?[['info','doc2','Resumo da semana pronto','Mande para a diretoria em um clique','resumo']]:[],painel,texto:()=>texto(dados())};
 })();
