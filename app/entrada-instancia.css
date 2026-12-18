@@ -1,0 +1,43 @@
+/* © 2026 GK Soluções Empresariais LTDA (CNPJ 60.180.675/0001-91) · Todos os direitos reservados. Veja LICENSE e AUTORIA.md. */
+/* A entrada das instâncias do Jarvis E-Commerce (a Compra Store), carregada pelo entrada-instancia.js. A vitrine vem de
+   escritorio/comum/kit/entrada.css (.ev); aqui a moldura do login do cloud.js (.auth.ev-inst) no visual do sistema:
+   a vitrine viva à esquerda, o cartão de vidro à direita, o botão Entrar no degradê turquesa do topo e o brilho no foco. */
+.auth.ev-inst{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);place-items:stretch;padding:0;min-height:100vh;min-height:100dvh;background:var(--bg);isolation:isolate;position:relative}
+.auth.ev-inst::after{content:"";position:absolute;inset:0 0 0 52%;z-index:-1;pointer-events:none;
+  background:radial-gradient(620px 440px at 85% 0%,color-mix(in srgb,var(--ev-a) 15%,transparent),transparent 70%),radial-gradient(520px 420px at 10% 100%,color-mix(in srgb,var(--ev-c) 10%,transparent),transparent 70%)}
+.auth.ev-inst>.ev-vitrine{min-height:100vh;min-height:100dvh}
+.auth.ev-inst .ev-marca{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}
+.auth.ev-inst .ev-marca .logo{background:linear-gradient(135deg,#0e7490,#06b6d4);color:#fff}
+.auth.ev-inst .ev-marca small{display:block;font-weight:500;font-size:11.5px;margin-top:-1px;color:var(--ev-vit-txt2)}
+.auth.ev-inst .ev-ola{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600;
+  color:var(--ev-vit-txt);background:color-mix(in srgb,var(--ev-a) 14%,transparent);border:1px solid color-mix(in srgb,var(--ev-a) 30%,transparent)}
+.auth.ev-inst .ev-ola::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ev-a);box-shadow:0 0 0 4px color-mix(in srgb,var(--ev-a) 22%,transparent)}
+.auth.ev-inst .ev-titulo{font-size:clamp(30px,3.3vw,48px);margin:0}
+.auth.ev-inst .ev-sub,.auth.ev-inst .ev-rodape{color:var(--ev-vit-txt2)}
+.auth.ev-inst .ev-itens .ic{fill:none}
+.auth.ev-inst>.authcard{align-self:center;justify-self:center;width:min(440px,calc(100% - 48px));margin:32px 24px;position:relative;border-radius:22px;
+  background:color-mix(in srgb,var(--panel) 86%,transparent);backdrop-filter:blur(18px) saturate(1.15);-webkit-backdrop-filter:blur(18px) saturate(1.15);
+  box-shadow:0 34px 80px -34px rgba(0,0,0,.45);animation:ev-sobe .7s .1s cubic-bezier(.2,.7,.2,1) both}
+.auth.ev-inst>.authcard::before{content:"";position:absolute;left:24px;right:24px;top:-1px;height:3px;border-radius:3px;background:linear-gradient(90deg,#0e7490,#06b6d4)}
+.auth.ev-inst .authslogan{display:none}
+.auth.ev-inst .ev-inst-emp{margin-top:6px;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:600;color:#0e7490;background:color-mix(in srgb,#06b6d4 14%,transparent)}
+body:not(.light) .auth.ev-inst .ev-inst-emp{color:#67e8f9;background:color-mix(in srgb,#06b6d4 18%,transparent)}
+.auth.ev-inst #authForm .primary{background:linear-gradient(135deg,#0e7490,#06b6d4);color:#fff;border-color:transparent;box-shadow:0 12px 30px -14px color-mix(in srgb,#06b6d4 85%,transparent)}
+.auth.ev-inst #authForm .primary:hover{filter:brightness(1.06)}
+.auth.ev-inst #authForm .primary:focus-visible{outline:2px solid var(--ev-foco);outline-offset:3px}
+.auth.ev-inst #authForm input:not([type=checkbox]){height:44px;border-radius:12px;transition:border-color .2s,box-shadow .25s}
+.auth.ev-inst #authForm input:not([type=checkbox]):focus{border-color:var(--ev-foco);outline:2px solid var(--ev-foco);outline-offset:1px;box-shadow:0 0 0 6px color-mix(in srgb,var(--ev-a) 14%,transparent),0 10px 32px -12px color-mix(in srgb,var(--ev-a) 70%,transparent)}
+.auth.ev-inst .ev-senha{position:relative}
+.auth.ev-inst .ev-senha input{padding-right:48px}
+.auth.ev-inst .ev-olho{position:absolute;right:4px;top:4px;width:36px;height:36px;padding:0;border:0;border-radius:9px;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.auth.ev-inst .ev-olho:hover{transform:none;background:var(--panel2);color:var(--text)}
+.auth.ev-inst .ev-olho:focus-visible{outline:2px solid var(--ev-foco);outline-offset:0}
+.auth.ev-inst .ev-olho .ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:900px){
+  .auth.ev-inst{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .auth.ev-inst::after{inset:0}
+  .auth.ev-inst>.ev-vitrine{min-height:0}
+  .auth.ev-inst .ev-titulo{font-size:clamp(22px,6.4vw,30px)}
+  .auth.ev-inst>.authcard{align-self:start;width:calc(100% - 32px);margin:-16px 16px 32px;padding:24px 20px}
+}
+@media (prefers-reduced-motion:reduce){.auth.ev-inst>.authcard{animation:none}}

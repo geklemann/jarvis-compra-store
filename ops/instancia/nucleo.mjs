@@ -39,7 +39,10 @@ export const COMUNS_PERMITIDOS = Object.freeze(['escritorio/motor/senhas_vazadas
   // A tela inicial no Padrão Jarvis 2 (17/12/2026, pedido do dono: o E-Commerce "segue o novo pacote dos demais
   // sistemas"): o Resumo desenha com o mesmo kit das telas iniciais dos outros Jarvis (resumo.js importa o kit, que
   // importa o núcleo; o CSS do kit vem do index.html).
-  'escritorio/comum/kit/inicio.js', 'escritorio/comum/kit/inicio.css', 'escritorio/comum/nucleo.js']);
+  'escritorio/comum/kit/inicio.js', 'escritorio/comum/kit/inicio.css', 'escritorio/comum/nucleo.js',
+  // A entrada das instâncias no visual do sistema (18/12/2026, pedido do dono): entrada-instancia.js carrega a vitrine
+  // viva e o CSS das entradas dos apps do Jarvis.
+  'escritorio/comum/entrada_vitrine.js', 'escritorio/comum/kit/entrada.css']);
 /** Tudo o que vai de fora das pastas do E-Commerce (SIMPLES_PERMITIDOS + COMUNS_PERMITIDOS), arquivo por arquivo. */
 export const DE_FORA_PERMITIDOS = Object.freeze([...SIMPLES_PERMITIDOS, ...COMUNS_PERMITIDOS]);
 /** Pastas inteiras do E-Commerce. */
