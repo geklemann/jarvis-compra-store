@@ -41,7 +41,7 @@ const jwt = (ref) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ iss: '
 
 function conferirSoEcommerce(dir) {
   const arqs = todos(dir);
-  // De fora das pastas do E-Commerce, só os arquivos um a um de DE_FORA_PERMITIDOS (os 2 do ponto e a senha vazada).
+  // De fora das pastas do E-Commerce, só os arquivos um a um de DE_FORA_PERMITIDOS (os 2 do ponto, a senha vazada e o kit da tela inicial).
   const proibidos = arqs.filter((f) => !DE_FORA_PERMITIDOS.includes(f) && (/^(escritorio|normas|reforma|auditor|academia|site|ajuda|planos|contato|ecommerce|erp|sobre|recursos|parceiros|contabilidade|reforma-tributaria|normas-contabeis)\//.test(f)
     || f.startsWith('simples/') || ['CNAME', '.nojekyll', 'privacidade.html', 'termos.html', 'sitemap.xml'].includes(f)));
   assert.deepEqual(proibidos, [], 'só arquivos do E-Commerce');

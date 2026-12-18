@@ -31,7 +31,7 @@ function pedidosDeHoje(h=hojeIso()){return ((typeof db!=='undefined'&&db?.orders
  * `extras` existem para os testes; sem eles, lê os do sistema.
  */
 let ultAcoes=null;
-function itens({avisos=null,h=hojeIso(),acoes=ultAcoes}={}){const out=[],vistos=new Set();
+function itens({avisos=null,h=hojeIso(),acoes}={}){if(acoes===undefined)acoes=ultAcoes;else ultAcoes=acoes;const out=[],vistos=new Set();
  const hoje=pedidosDeHoje(h);
  if(hoje.length)out.push({id:'separar',tom:'info',ic:'box',n:hoje.length,t:`${hoje.length} pedido(s) de hoje para separar e enviar`,s:'Lista de separação por localização, pronta para imprimir',nav:'separacao',botao:BOTAO.separacao,filtro:null});
  // Perguntas e devoluções em aberto no Atendimento (o filtro da própria tela).
@@ -54,7 +54,8 @@ let pedidos=0;
 function carregarFaltantes(){if(!window.Cloud?.ws||pedidos>2)return;pedidos++;
  const p=[];for(const m of [window.Estoque,window.Atendimento])if(m?.carregar&&m.carregado&&!m.carregado())try{p.push(Promise.resolve(m.carregar(true)))}catch{/* segue */}
  if(p.length)Promise.allSettled(p).then(()=>setTimeout(()=>{if(typeof page!=='undefined'&&page==='resumo')redesenhar()},1200))}
-function redesenhar(){const el=document.getElementById('agoraQuadro');if(!el)return;el.outerHTML=bloco()}
+// No Resumo do Padrão Jarvis 2 (17/12/2026) a lista é a do kit: o Resumo se redesenha.
+function redesenhar(){const el=document.getElementById('agoraQuadro');if(el){el.outerHTML=bloco();return}window.Resumo?.redesenharAgora?.()}
 
 /** O HTML do quadro (vazio = "Tudo em dia"). */
 const valorCurto=v=>typeof money==='function'?money(v):'R$ '+Number(v).toFixed(2).replace('.',',');
@@ -66,7 +67,8 @@ function bloco(opts){if(opts&&'acoes' in opts)ultAcoes=opts.acoes;const l=itens(
  ${l.length?`<ul class="agora-l">${l.slice(0,8).map(linha).join('')}</ul>${l.length>8?`<details class="agora-mais"><summary>Ver mais ${l.length-8}</summary><ul class="agora-l">${l.slice(8).map(linha).join('')}</ul></details>`:''}`:`<div class="agora-vazio"><span aria-hidden="true">${icon('check')}</span><div><strong>Tudo em dia por aqui.</strong><p class="caption">Pedidos com nota, perguntas respondidas e contas em ordem. Que tal conferir a <button class="linklike" data-nav="margem">margem real</button> ou o <button class="linklike" data-nav="fluxo">fluxo de caixa</button>?</p></div></div>`}</section>`}
 
 // O botão: aplica o filtro da tela e abre.
-document.addEventListener('click',e=>{const b=e.target.closest('[data-agora]');if(!b)return;e.preventDefault();
+// Só o botão do quadro (o "Agora, nesta ordem" do kit também marca a seção com data-agora, para o tour).
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-agora-nav]');if(!b)return;e.preventDefault();
  const x=itens().find(i=>i.id===b.dataset.agora);try{x?.filtro?.()}catch{/* a tela abre sem o filtro */}navigate(x?.nav||b.dataset.agoraNav)});
 
 window.Agora={itens,bloco,pedidosDeHoje,carregarFaltantes,FILTRO};
