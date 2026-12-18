@@ -236,3 +236,99 @@ body.padrao .erp .side .pd-recente:not(.active),body.padrao .erp aside .pd-recen
  body.padrao .erp.topo .mtopo[data-mtopo-aba="favs"] .mtopo-cab span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
 @keyframes pd-topo{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+/* ───── Padrão Jarvis 2 (17/12/2026, pedido do dono: o E-Commerce "segue o novo pacote dos demais sistemas") ─────
+   As peças do kit da tela inicial dos outros Jarvis (kit/inicio.css › jv-ini-*) com as cores do E-Commerce: os tokens
+   do kit (--painel, --texto, --jv-*) apontam para os do E-Commerce (claro e escuro). Na tela larga (.erp.topo): a barra
+   do alto vira um cartão de vidro com o fio em gradiente, os chips da empresa e da competência, a busca num botão, a
+   linha de estado embaixo e a faixa fina da demonstração no alto. Em todas as telas: o título com o traço em gradiente,
+   os cartões mais redondos e o fio no alto dos cartões de número. */
+body.fiori.padrao{--painel:var(--panel);--painel2:var(--panel2);--borda:var(--line);--borda2:var(--line2);--texto:var(--text);--texto2:color-mix(in srgb,var(--text) 70%,var(--muted));--texto3:var(--muted);
+ --verm:var(--red);--verde:var(--green);--ouro:var(--gold);--azul:#2f5bea;--roxo:#6d4fd8;--pri:var(--ec-texto);
+ --jv-a:var(--ec-texto);--jv-cor:var(--ec-cor);--jv-foco:var(--ec-foco);--jv-grad:linear-gradient(135deg,#0e7490 0%,#06b6d4 100%);
+ --jv-vidro:color-mix(in srgb,var(--panel) 86%,transparent);--jv-vidro-forte:color-mix(in srgb,var(--panel) 95%,transparent);--jv-borda:color-mix(in srgb,var(--line) 90%,transparent);
+ --jv-sombra:0 10px 30px -18px rgb(15 23 42 / 22%),0 1px 2px rgb(15 23 42 / 5%);--jv-brilho:0 8px 22px -12px color-mix(in srgb,var(--ec-cor) 60%,transparent);--jv-blur:blur(14px) saturate(140%)}
+body.fiori.padrao:not(.light){--azul:#7c9cff;--roxo:#a99bff}
+
+/* A barra do alto: cartão de vidro flutuante, como o cs-topo da casca. */
+body.fiori.padrao.j2-topo{background:radial-gradient(1200px 500px at 15% -10%,color-mix(in srgb,var(--ec-cor) 9%,transparent),transparent 60%),radial-gradient(900px 500px at 100% 0%,color-mix(in srgb,var(--ec-texto) 6%,transparent),transparent 60%),var(--bg);background-attachment:fixed;padding-bottom:28px}
+body.fiori.padrao .erp.topo>aside.side{background:transparent;box-shadow:none;border:0;backdrop-filter:none;-webkit-backdrop-filter:none}
+body.fiori.padrao .erp.topo>aside.side::before{content:"";position:absolute;inset:7px 12px 0;border-radius:16px;background:var(--jv-vidro);border:1px solid var(--jv-borda);box-shadow:0 12px 30px -20px rgb(15 23 42 / 35%),0 1px 2px rgb(15 23 42 / 5%);backdrop-filter:var(--jv-blur);-webkit-backdrop-filter:var(--jv-blur);z-index:-1;pointer-events:none}
+body.fiori.padrao .erp.topo>aside.side::after{content:"";position:absolute;left:24px;right:24px;top:7px;height:2px;border-radius:2px;background:var(--jv-grad);opacity:.9;pointer-events:none}
+body.fiori.padrao .erp.topo .sidebrand{margin:4px 10px 0 12px}
+body.fiori.padrao .erp.topo .sidelogo{border-radius:11px;box-shadow:0 0 0 2px var(--panel),0 0 0 4px color-mix(in srgb,var(--ec-cor) 55%,transparent)}
+body.fiori.padrao .erp.topo .side .menu.mtopo-nav{margin-top:4px}
+body.padrao .erp.topo .menu button.mtopo-cab{border-radius:10px}
+body.padrao .erp.topo .mtopo.atual>.mtopo-cab{font-weight:620}
+body.fiori.padrao .erp.topo>main>header{padding:4px 26px 0 20px}
+body.fiori.padrao .erp.topo .searchbox{width:36px;min-width:36px;height:36px;margin-left:0;padding:0;justify-content:center;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+body.fiori.padrao .erp.topo .searchbox kbd{display:none}
+body.fiori.padrao .erp.topo .hdrright .iconbtn{width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+body.fiori.padrao .erp.topo .newbtn{background:var(--jv-grad);border-color:transparent;color:#fff;border-radius:10px;box-shadow:var(--jv-brilho)}
+body.fiori.padrao .erp.topo .userbtn{border-radius:10px}
+/* Os chips da empresa e da competência. */
+body.padrao .j2-chips{display:flex;align-items:center;gap:6px;margin:0 6px 0 auto;padding-left:10px;flex:none}
+body.padrao .j2-chip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font-size:13px;font-weight:550;white-space:nowrap;box-shadow:none;transform:none}
+body.padrao .j2-chip .icon{color:var(--ec-texto)}
+body.padrao .j2-emp{max-width:180px;overflow:hidden;text-overflow:ellipsis}
+body.padrao .j2-comp{padding:0 3px;gap:0}
+body.padrao .j2-comp button{border:0;background:transparent;padding:0 7px;height:30px;font-size:16px;color:var(--muted);box-shadow:none}
+body.padrao .j2-comp button:hover:not(:disabled){color:var(--ec-texto);transform:none}
+body.padrao .j2-comp label{margin:0;display:flex}
+body.padrao .j2-comp select{border:0;background:transparent;padding:0 2px;height:30px;font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);cursor:pointer;appearance:none;-webkit-appearance:none;text-align:center}
+body.padrao .j2-sr,body.padrao .rz2 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* A linha de estado embaixo (o cs-status da casca). */
+body.padrao .j2-status{position:fixed;inset:auto 0 0 0;z-index:45;height:28px;display:flex;align-items:center;gap:22px;padding:0 14px;background:color-mix(in srgb,var(--panel2) 92%,transparent);border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+body.padrao .j2-status>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+body.padrao .j2-status .icon{color:var(--muted);opacity:.85}
+body.padrao .j2-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+body.padrao .j2-pt{width:7px;height:7px;border-radius:50%;background:var(--ec-cor)}
+body.padrao .j2-status .j2-dir{margin-left:auto}
+/* A faixa da demonstração: fina, no alto, como nos outros Jarvis (antes, o balão embaixo). */
+body.fiori.padrao.j2-topo.demo-on{padding-top:28px}
+body.fiori.padrao.j2-topo.demo-on .erp.topo>aside.side,body.fiori.padrao.j2-topo.demo-on .erp.topo>main>header{top:28px}
+body.padrao.j2-topo #demoFaixa{inset:0 0 auto 0;left:0;bottom:auto;transform:none;max-width:none;height:28px;padding:0 16px;gap:14px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:color-mix(in srgb,var(--ec-cor) 8%,var(--panel));box-shadow:none;backdrop-filter:none;font-size:12.5px;z-index:60}
+body.padrao.j2-topo #demoFaixa>span:nth-child(2){flex:1}
+body.padrao.j2-topo #demoFaixa button,body.padrao.j2-topo #demoFaixa a{padding:0;border:0;background:none;color:var(--ec-texto);font-weight:600;font-size:12.5px}
+
+/* Todas as telas: o título com o traço em gradiente, cartões e abas no desenho do kit. */
+body.padrao .pagehead h1{letter-spacing:-.02em}
+body.padrao .pagehead h1::after{content:"";display:block;width:36px;height:3px;margin-top:8px;border-radius:2px;background:var(--jv-grad)}
+body.padrao .content :is(.card,.tablebox){border-radius:16px;border-color:var(--jv-borda);box-shadow:var(--jv-sombra)}
+body.padrao .content :is(.kpis4,.kpis,.grid.four,.metrics,.kpis3)>.card{position:relative;overflow:hidden}
+body.padrao .content :is(.kpis4,.kpis,.grid.four,.metrics,.kpis3)>.card::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:var(--jv-grad);opacity:.85}
+body.fiori.padrao .content button.primary{background:var(--jv-grad);border-color:transparent;color:#fff}
+
+/* A tela inicial no kit (resumo.js › viewJ2): o título da tela fica no alto do kit. */
+body.padrao .content:has(#view>.rz2) .pagehead{display:none}
+body.padrao .rz2{display:block}
+body.padrao .rz2-barra{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 6px}
+body.padrao .rz2-ola{margin:0;font-size:13px;color:var(--muted)}
+body.padrao .rz2-barra .rzacoes{margin:0;display:flex;gap:8px;flex-wrap:wrap}
+body.padrao .rz2 .jv-ini-corpo .card{margin:0 0 14px}
+body.padrao .rz2 .jv-ini-corpo .rzcard:last-child{margin-bottom:0}
+body.padrao .rz2 svg.ic{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body.padrao .rz2 .jv-ini-n .rznum{font:inherit;color:inherit}
+body.padrao .rz2 .btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:var(--panel);color:var(--text);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+body.padrao .rz2 .btn.pri{background:var(--jv-grad);border-color:transparent;color:#fff;box-shadow:var(--jv-brilho)}
+body.padrao .rz2 .rz2-mais{margin:-4px 0 14px}
+body.padrao .rz2 .rz2-atalhos .rzatalhos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
+body.padrao .rz2 .rz2-atalhos .rzatalho{justify-content:flex-start;height:44px;border-radius:12px;background:var(--jv-vidro);border:1px solid var(--jv-borda);font-size:13.5px}
+body.padrao .rz2 .jv-ini-sec{margin-top:18px}
+body.padrao .rz2 .rztexto{margin-top:14px}
+/* Os chips cabem ao lado das 9 abas (medido no navegador de 1280 a 1920 px): o nome da empresa sai do lado da marca (fica
+   no chip e na linha de estado); o nome no chip encolhe até sobrar o ícone (erp.js › encaixarChips); de 1280 a 1535 px o
+   "Novo" fica só com o "+" e o usuário sem a seta; de 1280 a 1365 px a competência sem o ‹ › (a lista continua). */
+body.fiori.padrao .erp.topo .sidebrand>span{display:none}
+body.padrao .erp.topo .j2-chips{flex:0 1 auto;min-width:0}
+body.padrao .erp.topo .j2-chip[data-erp="empresa"]{flex:0 1 auto;min-width:36px;overflow:hidden}
+body.padrao .erp.topo .j2-chip.j2-curto .j2-emp{display:none}
+body.padrao .erp.topo .j2-comp,body.fiori.padrao .erp.topo .searchbox,body.fiori.padrao .erp.topo>main>header .hdrright{flex:none}
+@media (min-width:1280px) and (max-width:1535px){
+ body.fiori.padrao .erp.topo .newbtn .j2-novo{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ body.fiori.padrao .erp.topo .newbtn{width:36px;padding:0;justify-content:center}
+ body.fiori.padrao .erp.topo .userbtn>.icon:last-child{display:none}
+}
+@media (min-width:1280px) and (max-width:1365px){body.padrao .j2-comp button{display:none}body.padrao .j2-comp{padding:0 8px}}
+/* O botão do Jarvis (assistente) fica acima da linha de estado. */
+body.padrao.j2-topo .fab{bottom:40px}

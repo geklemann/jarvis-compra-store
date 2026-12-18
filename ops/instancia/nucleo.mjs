@@ -32,10 +32,14 @@ export const SITE_GK = `https://${DOMINIO_GK}`;
 /** Os 2 módulos do Jarvis ERP Simples que o Jarvis Ponto (ponto.js e ponto.html) importa. */
 export const SIMPLES_PERMITIDOS = Object.freeze(['simples/motor/rep_p.js', 'simples/modulos/pessoas/telas/assinar_p7s.js']);
 /** Os módulos comuns a todos os produtos que ficam fora das pastas do E-Commerce e que as telas dele importam: a conferência
- * de senha vazada (cadastro em cloud.js e troca de senha em seguranca.js; AGENTS.md). Sem ela no build, o import dinâmico
+ * de senha vazada (cadastro em cloud.js e troca de senha em seguranca.js; AGENTS.md) e o kit da tela inicial. Sem ela no build, o import dinâmico
  * caía no catch e a instância criava e trocava senha sem conferir se a senha vazou. O teste
  * testes/instancia_referencias.test.mjs falha se uma tela do E-Commerce passar a importar arquivo que o build não leva. */
-export const COMUNS_PERMITIDOS = Object.freeze(['escritorio/motor/senhas_vazadas.js']);
+export const COMUNS_PERMITIDOS = Object.freeze(['escritorio/motor/senhas_vazadas.js',
+  // A tela inicial no Padrão Jarvis 2 (17/12/2026, pedido do dono: o E-Commerce "segue o novo pacote dos demais
+  // sistemas"): o Resumo desenha com o mesmo kit das telas iniciais dos outros Jarvis (resumo.js importa o kit, que
+  // importa o núcleo; o CSS do kit vem do index.html).
+  'escritorio/comum/kit/inicio.js', 'escritorio/comum/kit/inicio.css', 'escritorio/comum/nucleo.js']);
 /** Tudo o que vai de fora das pastas do E-Commerce (SIMPLES_PERMITIDOS + COMUNS_PERMITIDOS), arquivo por arquivo. */
 export const DE_FORA_PERMITIDOS = Object.freeze([...SIMPLES_PERMITIDOS, ...COMUNS_PERMITIDOS]);
 /** Pastas inteiras do E-Commerce. */

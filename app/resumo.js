@@ -242,8 +242,8 @@ function blocoAtalhos(){const vis=id=>window.ERP_MENU?.telaNoMenu?window.ERP_MEN
 
 // Desde 11/12/2026 o "O que fazer primeiro" entrou no "O que fazer agora" (uma lista só, sem repetir, com o valor em jogo:
 // agora.js recebe as ações pelo `acoes`), e os Pedidos de hoje foram para o lado da vitrine (sem o vazio embaixo da fila).
-// O blocoFila continua no modo TV.
-function view(){const P=painel(),t=texto(P.d);
+// O blocoFila continua no modo TV. Desde 17/12/2026 este é o desenho de reserva (o kit do Padrão Jarvis 2 não carregou).
+function viewClassico(){const P=painel(),t=texto(P.d);
  return `<div class="rz">${blocoAbertura(P)}${blocoAtalhos()}${window.Agora?.bloco?.({acoes:P.acoes})||''}
   <div class="rzgrid g21">${blocoVendas(P)}${blocoMetas(P)}</div>
   <div class="rzgrid g11">${blocoCascata(P)}${blocoCanais(P)}</div>
@@ -251,6 +251,56 @@ function view(){const P=painel(),t=texto(P.d);
   <div class="rzgrid g21 rzfim">${blocoVitrine(P)}${blocoFeed(P,12)}</div>
   <details class="card rzcard rztexto"><summary><h3>Texto pronto para WhatsApp e e-mail</h3><span class="caption">Semana de ${dBR(P.d.w.ini)} a ${dBR(P.d.w.fim)}</span></summary><pre class="rstexto">${esc(t)}</pre></details>
   <div id="rzTip" class="rztip" role="tooltip" hidden></div></div>`}
+
+// ─────────── Padrão Jarvis 2 (17/12/2026) ───────────
+// Pedido do dono: o E-Commerce "ainda não segue o novo pacote dos demais sistemas" (prévia aprovada: "Começar o
+// upgrade"). A tela inicial desenha com o mesmo kit das telas iniciais dos outros Jarvis (escritorio/comum/kit/inicio.js,
+// docs/modulos/casca.md › "Padrão Jarvis 2"): o alto com a frase da semana, a busca grande e as pílulas do que pede ação;
+// os 4 cartões com gráfico; o corpo em duas colunas (vendas por dia e pedidos de hoje à esquerda; o "Agora, nesta ordem"
+// com o "feito hoje" e os atalhos à direita); e, embaixo, o resto do painel de sempre. As contas são as mesmas (painel(),
+// veredito(), Agora.itens): só o desenho mudou. O kit é um módulo: carrega uma vez; até lá, o esqueleto; se não carregar,
+// o desenho de antes (viewClassico).
+let K=null,kitFalhou=false,agoraTodas=false,soltarHeroi=null;
+const naResumo=()=>typeof page!=='undefined'&&page==='resumo';
+const redesenhar=()=>{try{if(naResumo()&&typeof render==='function')render()}catch{/* a próxima troca de tela desenha */}};
+try{if(typeof document!=='undefined'&&document.baseURI)import(new URL('escritorio/comum/kit/inicio.js',document.baseURI).href).then(m=>{K=m;try{m.garantirCssInicio()}catch{/* o CSS vem do index.html */}redesenhar()},()=>{kitFalhou=true;redesenhar()})}catch{kitFalhou=true}
+const ONDE=()=>({app:'ecommerce',empresaId:window.Cloud?.ws||'local'});
+const NIVEL={bad:'erro',warn:'alerta',info:'aviso'};
+/** As ações do "Agora, nesta ordem" no formato do kit ({ id, nivel, titulo, texto, botao, href }), das do agora.js. */
+function acoesKit(P){return (window.Agora?.itens?.({acoes:P.acoes})||[]).map(x=>({id:x.id,nivel:NIVEL[x.tom]||'aviso',titulo:x.t,texto:[x.s,x.v?`valor em jogo ${money(x.v)}`:''].filter(Boolean).join(' · '),botao:x.botao,href:'#agora',tom:x.tom}))}
+const serie=l=>(l||[]).filter(x=>x!=null&&Number.isFinite(Number(x)));
+const numK=(v,fmt)=>`<b class="jv-ini-n">${v==null?'—':num(v,fmt)}</b>`;
+// Dois blocos lado a lado; se um não tem o que mostrar, o outro ocupa a linha (sem buraco).
+const par=(a,b)=>a&&b?`<div class="rzgrid g11">${a}${b}</div>`:a||b||'';
+function viewJ2(){const P=painel(),d=P.d,t=texto(d),ve=veredito(P),v=pct(d.v1,d.v0),mg=d.mg?.venda?d.mg.lucro/d.mg.venda:null,mgAnt=P.margemSem.at(-2),hojeV=P.deHoje.reduce((s,o)=>s+o.gross,0);
+ const acoes=acoesKit(P),vistas=agoraTodas?acoes:acoes.slice(0,8),mais=acoes.length-vistas.length,emJogo=P.acoes.reduce((s,a)=>s+a.v,0);
+ const urg=acoes.filter(a=>a.tom!=='info').slice(0,3).map(a=>K.pilula(a.titulo,{cor:a.tom==='bad'?'verm':'ouro',href:`#agora:${a.id}`,icone:'alerta'})).join('');
+ const barra=`<div class="rz2-barra"><p class="rz2-ola">${esc(saudacao())} · ${esc(window.Marca?.nome?.()||'')} · semana de ${dBR(d.w.ini)} a ${dBR(d.w.fim)}</p><div class="rzacoes"><button class="primary small" data-rs="copiar">${icon('doc2')} Copiar resumo</button><a class="btnlink small" data-rs-link="wa" href="#" target="_blank" rel="noopener">Enviar no WhatsApp</a><a class="btnlink small" data-rs-link="mail" href="#">Enviar por e-mail</a><button class="small" data-rs="imagem">${icon('imagem')} Imagem do resumo</button><button class="small" data-rs="tv">${icon('tv')} Modo TV</button></div></div>`;
+ const heroi=K.htmlHeroi({titulo:K.htmlFrase(ve.txt),sub:'Busque um pedido, um SKU, um cliente, uma nota ou uma tela.<br>O Jarvis acha enquanto você digita.',
+  busca:{rotulo:'Buscar no Jarvis',placeholder:'Ex.: número do pedido, SKU, cliente, NF…',exemplos:['pedidos sem nota','ruptura','contas vencidas','caixa'],acao:{texto:`Hoje: ${money(hojeV)} · ${P.deHoje.length} pedido(s)`,href:'#nav:dashboard',icone:'raio'}},pilulas:urg});
+ const pp=mg!=null&&mgAnt!=null?`${(mg-mgAnt>=0?'+':'')+((mg-mgAnt)*100).toFixed(1).replace('.',',')} p.p.`:'';
+ const cartoes=K.htmlCartoes([
+  K.htmlCartaoG({rotulo:'Vendas da semana',icone:'carrinho',cor:'cor',selo:v==null?'':K.seloG(fp(v),v<0?'verm':'verde'),numero:numK(d.v1,'brl'),sub:`vs. semana anterior · ${d.n1} pedidos`,grafico:K.gSpark(serie(P.vendasSem),{rotulo:'Vendas das últimas 8 semanas'}),href:'#nav:dashboard',abrir:'Ver as vendas'}),
+  K.htmlCartaoG({rotulo:'Margem de contribuição · 30 d',icone:'analise',cor:'roxo',selo:pp?K.seloG(pp,mg>=mgAnt?'verde':'verm'):'',numero:numK(mg,'pct'),sub:d.mg?`${curto(d.mg.lucro)} de lucro nos últimos 30 dias`:'Cadastre o custo dos produtos',grafico:K.gSpark(serie(P.margemSem),{cor:'var(--roxo)',rotulo:'Margem das últimas 8 semanas'}),href:'#nav:margem',abrir:'Ver a margem'}),
+  K.htmlCartaoG({rotulo:'Caixa hoje',icone:'banco',cor:d.cx?.negativos?'verm':'azul',selo:d.cx?.negativos?K.seloG(`${d.cx.negativos} dia(s) negativo(s)`,'verm'):'',numero:numK(d.cx?d.cx.hoje:null,'brl'),sub:d.cx?`menor em 30 dias: ${curto(d.cx.min)} (${dBR(d.cx.dataMin)})`:'Importe o extrato do banco',grafico:K.gSpark(serie(P.caixaSem),{cor:'var(--azul)',rotulo:'Caixa das últimas 8 semanas'}),href:'#nav:fluxo',abrir:'Ver o fluxo de caixa'}),
+  K.htmlCartaoG({rotulo:'Pendências',icone:'alerta',cor:P.acoes.length?'ouro':'verde',numero:numK(P.acoes.length,'int'),sub:P.acoes.length?`${curto(emJogo)} em jogo`:'Tudo em dia',href:'#nav:pending',abrir:'Ver as pendências'})]);
+ const direita=`<div data-rz-agora>${K.htmlAgoraLista(vistas,K.lerFeitas(ONDE()))}</div>${mais>0?`<button type="button" class="small rz2-mais" data-rz2-todas>Ver mais ${mais}</button>`:''}`
+  +K.htmlBloco({titulo:'Atalhos do dia a dia',icone:'faisca',miolo:blocoAtalhos(),classe:'rz2-atalhos'});
+ return `<div class="rz rz2">${barra}${heroi}${K.htmlSecao(`Sua loja · semana de ${dBR(d.w.ini)} a ${dBR(d.w.fim)}`)}${cartoes}
+  ${K.htmlCorpo(`${blocoVendas(P)}${blocoFeed(P,8)}`,direita)}
+  ${K.htmlSecao('Mais da sua semana')}${par(blocoMetas(P),blocoCascata(P))}${par(blocoCanais(P),blocoMapa(P))}${par(blocoCaixa(P),blocoVitrine(P))}
+  <details class="card rzcard rztexto"><summary><h3>Texto pronto para WhatsApp e e-mail</h3><span class="caption">Semana de ${dBR(d.w.ini)} a ${dBR(d.w.fim)}</span></summary><pre class="rstexto">${esc(t)}</pre></details>
+  <div id="rzTip" class="rztip" role="tooltip" hidden></div></div>`}
+// Até o kit carregar (uma vez por sessão, em milissegundos): o esqueleto no lugar do painel.
+const esqueletoJ2=()=>`<div class="rz rz2 pd-esq" role="status" aria-busy="true"><span class="sr-only">Carregando o resumo…</span><div class="pd-esq-kpis"><i></i><i></i><i></i><i></i></div></div>`;
+function view(){return K?viewJ2():kitFalhou?viewClassico():esqueletoJ2()}
+// Os links do kit (href) viram a navegação do E-Commerce: #nav:<tela> abre a tela; o botão de uma ação do "Agora, nesta
+// ordem" e as pílulas (#agora:<id>) abrem a tela já filtrada, como o "O que fazer agora" (agora.js › FILTRO).
+document.addEventListener('click',e=>{const a=e.target.closest?.('.rz2 a[href^="#"]');if(!a)return;const h=a.getAttribute('href')||'';
+ if(h.startsWith('#nav:')){e.preventDefault();navigate(h.slice(5));return}
+ const id=h.startsWith('#agora:')?h.slice(7):a.closest('[data-acao-agora]')?.dataset.acaoAgora;if(!id)return;e.preventDefault();
+ const x=window.Agora?.itens?.().find(i=>i.id===id);try{x?.filtro?.()}catch{/* a tela abre sem o filtro */}if(x)navigate(x.nav)});
+document.addEventListener('click',e=>{if(e.target.closest?.('[data-rz2-todas]')){agoraTodas=true;render()}});
 
 // ─────────── Interação ───────────
 function animar(){if(calmo())return;const ini=performance.now(),els=$$('[data-rz-num]');
@@ -265,7 +315,9 @@ function ligarDica(raiz){const tip=$('#rzTip');if(!tip)return;
  raiz.addEventListener('keydown',e=>{const g=e.target.closest('g[data-nav]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();navigate(g.dataset.nav)}});
  raiz.addEventListener('click',e=>{const g=e.target.closest('g[data-nav]');if(g)navigate(g.dataset.nav)})}
 function links(t,d){const wa=$('[data-rs-link="wa"]'),ml=$('[data-rs-link="mail"]');if(wa)wa.href=`https://wa.me/?text=${encodeURIComponent(t)}`;if(ml)ml.href=`mailto:?subject=${encodeURIComponent('Resumo da semana · '+dBR(d.w.ini)+' a '+dBR(d.w.fim))}&body=${encodeURIComponent(t.replace(/\*/g,'').replace(/_/g,''))}`}
-function bind(){const raiz=$('.rz');if(!raiz)return;window.Agora?.carregarFaltantes?.();const P=painel();links(texto(P.d),P.d);ligarDica(raiz);animar()}
+function bind(){const raiz=$('.rz');if(!raiz||raiz.getAttribute('aria-busy')==='true')return;window.Agora?.carregarFaltantes?.();const P=painel();links(texto(P.d),P.d);ligarDica(raiz);animar();
+ if(K&&raiz.classList.contains('rz2')){soltarHeroi?.();soltarHeroi=K.ligarHeroi(raiz,null,{aoBuscar:q=>window.BuscaLoja?.(q)});
+  const alvo=raiz.querySelector('[data-rz-agora]'),acoes=acoesKit(P);if(alvo)K.ligarAgoraLista(alvo,agoraTodas?acoes:acoes.slice(0,8),ONDE())}}
 
 // Imagem do resumo (1080 × 1350, formato de post) para mandar no WhatsApp ou guardar.
 function imagem(){const P=painel(),d=P.d,c=document.createElement('canvas');c.width=1080;c.height=1350;const g=c.getContext('2d');
@@ -305,5 +357,5 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-rs]');if(!
  if(k==='copiar'){const t=texto(dados());navigator.clipboard?.writeText(t).then(()=>toast('Resumo copiado. Cole no WhatsApp ou no e-mail.'),()=>toast('Não consegui copiar.'))}
  else if(k==='imagem')imagem();else if(k==='tv'&&!tv)modoTV()});
 addPage('resumo','doc2','Resumo da semana',view,'Vendas, margem, caixa e o que pede ação, num painel só. Pronto para mandar à diretoria.','',bind);
-window.Resumo={comparacaoVendas,blocoCaixa,eixoCaixa,avisos:()=>new Date().getDay()===1?[['info','doc2','Resumo da semana pronto','Mande para a diretoria em um clique','resumo']]:[],painel,texto:()=>texto(dados())};
+window.Resumo={redesenharAgora:()=>{if(K)redesenhar()},usarKit:m=>{K=m||null;kitFalhou=!m},comparacaoVendas,blocoCaixa,eixoCaixa,avisos:()=>new Date().getDay()===1?[['info','doc2','Resumo da semana pronto','Mande para a diretoria em um clique','resumo']]:[],painel,texto:()=>texto(dados())};
 })();
