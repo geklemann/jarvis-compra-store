@@ -83,10 +83,16 @@ function semVersao(){if(!window.Cloud?.ws)return '<div class="empty">Entre no po
   ${editor()?`<div class="row" style="gap:8px;margin-top:12px"><button class="primary" data-orc="criar" data-ano="${a}">${icon('target')} Criar o orçamento de ${a}</button><button data-orc="nova">Outra opção…</button></div>`:'<p class="caption">Peça a alguém do financeiro para criar a primeira versão.</p>'}</div>`}
 const tabelaMeses=(cab,linhas,rod='')=>`<div class="tablewrap"><table class="orcgrade"><thead><tr><th>${cab}</th>${MES.map(m=>`<th class="num">${m}</th>`).join('')}<th class="num">Ano</th></tr></thead><tbody>${linhas}</tbody>${rod}</table></div>`;
 function comVersao(fn){return ()=>{if(st.lista==null||!(st.lista||[]).length)return semVersao();const v=atual();if(st.vid!==v.id){st.vid=v.id;gravarLS('eb_orc_v',v.id)}return barra(v)+fn(v)}}
-function grafico(series,alt=180){const W=900,H=alt,pl=56,pb=22,max=Math.max(1,...series.flatMap(s=>s.v.map(Math.abs))),bw=(W-pl-10)/12;
- const y=v=>H-pb-(v/max)*(H-pb-10),ticks=[0,.5,1].map(f=>f*max);
- return `<svg viewBox="0 0 ${W} ${H}" class="orcgraf" role="img" aria-label="Gráfico mensal">${ticks.map(t=>`<line x1="${pl}" x2="${W-6}" y1="${y(t)}" y2="${y(t)}" class="orcgrid"/><text x="${pl-6}" y="${y(t)+4}" text-anchor="end" class="orclbl">${(t/1000).toLocaleString('pt-BR',{maximumFractionDigits:0})} mil</text>`).join('')}
-  ${series.map((s,i)=>s.tipo==='linha'?`<polyline fill="none" class="${s.cls}" points="${s.v.map((v,k)=>`${pl+bw*k+bw/2},${y(v)}`).join(' ')}"/>`:s.v.map((v,k)=>`<rect x="${pl+bw*k+4+i*((bw-8)/series.filter(x=>x.tipo!=='linha').length)}" y="${y(Math.max(0,v))}" width="${(bw-8)/series.filter(x=>x.tipo!=='linha').length-2}" height="${Math.max(0,H-pb-y(Math.max(0,v)))}" class="${s.cls}" rx="2"/>`).join('')).join('')}
+// Gráfico mensal. Desde 15/12/2026 com o eixo do menor ao maior valor: o saldo negativo fica dentro do gráfico, abaixo
+// da linha do zero (antes descia por cima dos meses e para fora), e o eixo mostra os valores em mil ou mi, com o sinal.
+const curtoGraf=v=>{const a=Math.abs(v),s=v<0?'−':'';return a>=1e6?s+(a/1e6).toLocaleString('pt-BR',{maximumFractionDigits:2})+' mi':a>=1e3?s+(a/1e3).toLocaleString('pt-BR',{maximumFractionDigits:a>=1e4?0:1})+' mil':s+Math.round(a).toLocaleString('pt-BR')};
+const passoGraf=v=>{if(!(v>0))return 1;const p=Math.pow(10,Math.floor(Math.log10(v))),n=v/p;return (n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p};
+function eixoGraf(vals){const mx=Math.max(0,...vals),mn=Math.min(0,...vals),passo=passoGraf((mx-mn)/4||1),top=Math.ceil(mx/passo)*passo||passo,bot=Math.floor(mn/passo)*passo,t=[];
+ for(let k=0;bot+k*passo<=top+passo/1e6;k++)t.push(bot+k*passo);return {top,bot,t}}
+function grafico(series,alt=180){const W=900,H=alt,pl=56,pb=22,pt=10,vals=series.flatMap(s=>s.v.map(Number).filter(Number.isFinite)),{top,bot,t:ticks}=eixoGraf(vals),bw=(W-pl-10)/12;
+ const y=v=>pt+(top-v)/((top-bot)||1)*(H-pb-pt),y0=y(0),nb=series.filter(x=>x.tipo!=='linha').length||1;
+ return `<svg viewBox="0 0 ${W} ${H}" class="orcgraf" role="img" aria-label="Gráfico mensal">${ticks.map(t=>`<line x1="${pl}" x2="${W-6}" y1="${y(t)}" y2="${y(t)}" class="orcgrid${Math.abs(t)<1e-9&&bot<0?' orczero':''}"/><text x="${pl-6}" y="${y(t)+4}" text-anchor="end" class="orclbl">${curtoGraf(t)}</text>`).join('')}
+  ${series.map((s,i)=>s.tipo==='linha'?`<polyline fill="none" class="${s.cls}" points="${s.v.map((v,k)=>`${pl+bw*k+bw/2},${y(Number(v)||0)}`).join(' ')}"/>`:s.v.map((v,k)=>{v=Number(v)||0;const yv=y(v);return `<rect x="${pl+bw*k+4+i*((bw-8)/nb)}" y="${Math.min(yv,y0)}" width="${(bw-8)/nb-2}" height="${Math.abs(y0-yv)}" class="${s.cls}" rx="2"/>`}).join('')).join('')}
   ${MES.map((m,k)=>`<text x="${pl+bw*k+bw/2}" y="${H-6}" text-anchor="middle" class="orclbl">${m}</text>`).join('')}</svg>`}
 
 // ─────────── Visão do orçamento ───────────
@@ -257,5 +263,5 @@ addPage('orcinvest','target','Investimentos',invest,'Compras de equipamentos e m
 addPage('orcdre','target','DRE orçada',dre,'DRE mês a mês: orçado, realizado, forecast e a diferença.','',()=>{});
 addPage('orccaixa','target','Caixa projetado',caixaView,'Entradas, saídas e saldo mês a mês pela versão do orçamento.','',()=>{});
 addPage('orcamento','target','Orçado × realizado',realizado,'O mês do cabeçalho contra o orçado, o acumulado do ano, o forecast e a justificativa de cada desvio.','',()=>{});
-window.Orcamento={carregar,atual,entradas,avisos:()=>{const v=(st.lista||[]).find(x=>x.status==='aprovado'&&x.tipo==='orcamento'&&String(x.ano)===String(month).slice(0,4));if(!v)return [];const mm=String(month).slice(5,7),rc=realCat(String(month)),est=Object.entries(v.dados.despesas||{}).filter(([c,x])=>n(x.meses?.[mm])&&rc[c]>n(x.meses[mm]));return est.length?[['warn','target',`${est.length} categoria(s) acima do orçado`,est.slice(0,3).map(([c])=>c).join(', '),'orcamento']]:[]}};
+window.Orcamento={carregar,atual,entradas,grafico,avisos:()=>{const v=(st.lista||[]).find(x=>x.status==='aprovado'&&x.tipo==='orcamento'&&String(x.ano)===String(month).slice(0,4));if(!v)return [];const mm=String(month).slice(5,7),rc=realCat(String(month)),est=Object.entries(v.dados.despesas||{}).filter(([c,x])=>n(x.meses?.[mm])&&rc[c]>n(x.meses[mm]));return est.length?[['warn','target',`${est.length} categoria(s) acima do orçado`,est.slice(0,3).map(([c])=>c).join(', '),'orcamento']]:[]}};
 })();

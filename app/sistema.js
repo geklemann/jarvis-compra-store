@@ -32,13 +32,13 @@ function escolherModo(m){m=modoValido(m)||'dark';db.theme=m;gravar('eb_modo',m);
 async function escolher(t){t=valido(t);try{localStorage.setItem('eb_tema2',t)}catch{}
  const dados={tema2:t};if(window.Cloud?.session?.user)Cloud.session.user.user_metadata={...(Cloud.session.user.user_metadata||{}),...dados};aplicar(t);
  if(window.Cloud?.client&&Cloud.session){const {data}=await Cloud.client.auth.updateUser({data:dados}).catch(()=>({}));if(data?.user)Cloud.session.user=data.user}}
-function aparencia(){const t=temaAtual(),claro=db.theme==='light';
- modal('Aparência',`<p class="caption" style="margin-top:-10px">A cor e o modo claro/noite valem para o seu usuário, em qualquer computador — cada pessoa da equipe tem a sua escolha.</p>
+function aparencia(){const t=temaAtual();
+ modal('Aparência',`<p class="caption" style="margin-top:-10px">A cor fica salva na sua conta. Para alternar entre claro e escuro, use o sol ou a lua na barra superior.</p>
  <div class="navlabel" style="margin:6px 0 10px">Cor</div>
  <div class="vdgrid">${STUDIO.map(([id,nome,desc,c1,c2,c3])=>`<button class="vdcard ${t===id?'on':''}" data-tema="${id}" style="--c1:${c1};--c2:${c2};--c3:${c3};--c0:#ffffff"><i></i><strong>${nome}</strong><small>${desc}</small></button>`).join('')}</div>
- <div class="navlabel" style="margin:20px 0 8px">Modo</div><div class="segtabs"><button class="${claro?'':'active'}" data-modo="dark">${icon('moon')} Noite</button><button class="${claro?'active':''}" data-modo="light">${icon('sun')} Claro</button></div>
  <div class="modalfoot"><button class="primary" data-action="close">${icon('check')} Pronto</button></div>`)}
-document.addEventListener('click',e=>{if(e.target.closest('[data-erp-tema]')){$('#erpdrop')&&($('#erpdrop').innerHTML='');aparencia();return}
+document.addEventListener('click',e=>{if(e.target.closest('[data-j2-tema]')){window.Aparencia.alternarModo();return}
+ if(e.target.closest('[data-erp-tema]')){$('#erpdrop')&&($('#erpdrop').innerHTML='');aparencia();return}
  const b=e.target.closest('[data-tema]');if(b){escolher(b.dataset.tema);$$('.vdcard,.temacard').forEach(x=>x.classList.toggle('on',x===b));return}
  const m=e.target.closest('[data-modo]');if(m){escolherModo(m.dataset.modo);$$('[data-modo]').forEach(x=>x.classList.toggle('active',x===m))}});
 window.Aparencia={abrir:aparencia,modoUsuario,alternarModo(){escolherModo(db.theme==='light'?'dark':'light')}};

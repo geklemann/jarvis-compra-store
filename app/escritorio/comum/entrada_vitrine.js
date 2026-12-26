@@ -138,7 +138,7 @@ export function ligarConferencia(vitrine, { parado = false, passo = 6800 } = {})
     if (!vivo || parado) return;
     tempo = setTimeout(() => {
       if (!raiz.isConnected) { parar(); return; }
-      if (!pausa && !document.hidden) mostrar(atual + 1);
+      if (!pausa && !document.hidden && !raiz.closest?.('details:not([open])')) mostrar(atual + 1);
       agendar();
     }, passo);
     tempo?.unref?.(); // no Node (os testes), o relógio não segura o processo
@@ -367,11 +367,29 @@ export function montarVitrine(vitrine, { app = '', claro = telaClara(), escopo =
   let est = null;
   try { est = getComputedStyle(escopo || vitrine); } catch { est = null; }
   const ler = (k) => { try { return String(est?.getPropertyValue?.(k) || '').trim(); } catch { return ''; } };
-  const parado = semMovimento();
-  const extras = [ligarConferencia(vitrine, { parado }), contarAno(vitrine, { parado })];
-  const fundo = montarFundo(canvas, {
-    campo: temaDoApp(app).campo, cores: [ler('--ev-a'), ler('--ev-b'), ler('--ev-c')], claro, leve: telaLeve(), parado, alvo: vitrine,
-    aoMover: parado ? null : (x, y) => { vitrine.style.setProperty('--ev-mx', x.toFixed(3)); vitrine.style.setProperty('--ev-my', y.toFixed(3)); },
-  });
-  return { parar() { fundo.parar(); extras.forEach((x) => x.parar()); } };
+  const porta = vitrine.querySelector('.ev-porta');
+  const botao = porta && document.createElement('button');
+  let fundo, conferencia, ano;
+  function montar(parado) {
+    fundo?.parar(); conferencia?.parar(); ano?.parar();
+    conferencia = ligarConferencia(vitrine, { parado });
+    ano ??= contarAno(vitrine, { parado });
+    fundo = montarFundo(canvas, {
+      campo: temaDoApp(app).campo, cores: [ler('--ev-a'), ler('--ev-b'), ler('--ev-c')], claro, leve: telaLeve(), parado, alvo: vitrine,
+      aoMover: parado ? null : (x, y) => { vitrine.style.setProperty('--ev-mx', x.toFixed(3)); vitrine.style.setProperty('--ev-my', y.toFixed(3)); },
+    });
+    if (!botao) return;
+    porta.classList.toggle('ev-congelada', parado);
+    botao.setAttribute('aria-pressed', String(parado));
+    botao.title = parado ? 'Retomar animações' : 'Pausar animações';
+  }
+  if (botao) {
+    botao.type = 'button';
+    botao.className = 'ev-frear';
+    botao.setAttribute('aria-label', 'Pausar animações');
+    botao.onclick = () => montar(!porta.classList.contains('ev-congelada'));
+    porta.appendChild(botao);
+  }
+  montar(semMovimento());
+  return { parar() { fundo.parar(); conferencia.parar(); ano.parar(); botao?.remove(); } };
 }

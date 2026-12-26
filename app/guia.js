@@ -1,6 +1,6 @@
 // © 2026 GK Soluções Empresariais LTDA (CNPJ 60.180.675/0001-91) · Todos os direitos reservados. Veja LICENSE e AUTORIA.md.
 'use strict';
-// Guia do Jarvis: "para que serve" de cada tela (botão ? no título) e o Mapa do ERP com todas as telas.
+// Guia do Jarvis: "para que serve" de cada tela (menu da conta ou F1) e o Mapa do ERP com todas as telas.
 (()=>{
 // id: [para que serve, quando usar, o que fazer nela]
 const G={
@@ -93,8 +93,35 @@ function mapaView(){const q=normalized(st.q),M=(window.ERP?.MODS||[]).filter(m=>
   return `<section class="mapamod"><h2>${icon(m.ic)} ${m.t}</h2>${ids.map(id=>`<button class="mapaitem" data-nav="${id}"><strong>${nome(id)}</strong><small>${G[id]?.[0]||esc(window.DescricaoTela?.(id)||'—')}</small></button>`).join('')}</section>`}).join('')||'<div class="empty">Nada encontrado.</div>'}</div>`}
 function bindMapa(){const i=$('#mapaQ');if(!i)return;i.oninput=e=>{st.q=e.target.value;const p=e.target.selectionStart;render();const n=$('#mapaQ');n.focus();n.setSelectionRange(p,p)}}
 addPage('mapa','folder','Mapa do ERP',mapaView,'Todas as telas do Jarvis e para que serve cada uma.','',bindMapa);
-// Botão ? ao lado do título de cada tela.
-const shell1=shell;shell=function(){const r=shell1.apply(this,arguments);const h=document.querySelector('.pagehead h1');if(h&&G[page]&&!h.querySelector('.guiabtn'))h.insertAdjacentHTML('beforeend',`<button class="guiabtn" data-guia="${page}" aria-label="Para que serve esta tela (F1)" title="Para que serve esta tela (F1)" aria-keyshortcuts="F1">?</button>`);return r};
+// O menu da conta e o F1 mostram a mesma tela. Reutiliza a visibilidade do próprio menu.
+function central(id){
+ const menu=window.ERP_MENU;
+ const ids=new Set((menu?.MODS||[]).filter(m=>menu.modNoMenu(m)).flatMap(m=>menu.estrutura(m).ids));
+ const passos=k=>G[k]||[window.DescricaoTela?.(k)||'Consulte o manual para conhecer esta tela.'];
+ const entradas=[...ids].map(k=>({k,busca:normalized([nome(k),...passos(k)].join(' '))}));
+ const guia=k=>passos(k).map((texto,i)=>`<div><strong>${['Para que serve','Quando usar','O que fazer'][i]}</strong><p>${esc(texto)}</p></div>`).join('');
+ const linha=k=>`<details><summary>${esc(nome(k))}</summary>${guia(k)}<button type="button" data-nav="${esc(k)}" data-action="close">Abrir tela</button></details>`;
+ modal('Central de ajuda',`<section class="pd-guia">
+  <input type="search" aria-label="Pesquisar na ajuda" autocomplete="off" placeholder="Buscar telas, termos ou dúvidas…">
+  <div data-atual><small>Nesta tela</small><h3>${esc(nome(id))}</h3>${guia(id)}
+   ${window.AjudaLoja?.htmlAcademia?.(id)||''}
+   <details data-mais><summary>Explorar outras telas</summary><div></div></details>
+  </div><div role="status"></div><div data-resultados></div>
+ </section><div class="modalfoot">${window.Perfis?.paginaVisivel?.('suporte')===false?'':'<button data-nav="suporte" data-action="close">Manual e suporte</button>'}<button class="primary" data-action="close">Entendi</button></div>`);
+ const raiz=document.querySelector('#overlay .pd-guia');
+ if(!raiz)return;
+ const campo=raiz.querySelector('input'),mais=raiz.querySelector('[data-mais]');
+ mais.ontoggle=()=>{if(mais.open&&!mais.querySelector('div').childElementCount)
+   mais.querySelector('div').innerHTML=entradas.filter(e=>e.k!==id).map(e=>linha(e.k)).join('')||'<p>Nenhuma outra tela disponível.</p>'};
+ campo.oninput=()=>{
+  const q=normalized(campo.value.trim()),itens=q?entradas.filter(e=>e.busca.includes(q)):[];
+  raiz.querySelector('[data-atual]').hidden=!!q;
+  raiz.querySelector('[role=status]').textContent=!q?'':itens.length?(itens.length===1?'1 resultado':itens.length+' resultados'):'Nenhuma tela encontrada. Tente outro termo.';
+  raiz.querySelector('[data-resultados]').innerHTML=itens.map(e=>linha(e.k)).join('');
+ };
+ raiz.addEventListener('click',e=>{if(e.target.closest('[data-nav]'))closeModal()});
+ campo.focus();
+}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-guia]');if(b){e.stopPropagation();abrir(b.dataset.guia)}},true);
-window.Guia={abrir,texto:id=>G[id]||null};
+window.Guia={central,abrir,texto:id=>G[id]||null};
 })();

@@ -47,6 +47,7 @@ function htmlAcademia(tela){const c=capitulo(tela);
  <p class="pd-atalhos"><kbd>F1</kbd> ajuda desta tela · <kbd>Ctrl</kbd>+<kbd>K</kbd> buscar tela, pedido ou nota · <kbd>Esc</kbd> fechar</p></div>`}
 /** F1: o guia da tela (com a Academia) ou, sem guia, a Academia e o mapa das telas. */
 function ajuda(tela=typeof page!=='undefined'?page:''){
+ if(window.Guia?.central)return window.Guia.central(tela);
  if(window.Guia?.texto?.(tela))return window.Guia.abrir(tela);
  const nome=(typeof navItems!=='undefined'&&navItems.find(n=>n[0]===tela)?.[2])||'Ajuda';
  modal(nome,`<p class="caption" style="margin:0 0 12px">${escH(window.DescricaoTela?.(tela)||'Veja o passo a passo desta tela no manual e todas as telas no Mapa do ERP.')}</p>${htmlAcademia(tela)}<div class="modalfoot"><button data-nav="mapa" data-action="close">Ver todas as telas</button><button class="primary" data-action="close">Entendi</button></div>`)}

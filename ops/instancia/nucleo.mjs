@@ -189,7 +189,8 @@ export function transformarIndex(html, inst, { rascunho = false, versao }) {
   if (!inst.demo) h = h.replace(/<script src="demo-[a-z-]+\.js\?v=\d+"><\/script>/g, '');
   h = semSoDaGk(h);
   h = h.replace(/\?v=\d+"/g, `?v=${versao}"`);
-  if (rascunho) h = h.replace('<div id="app"></div>', `<div id="app"></div><div id="instancia-rascunho" role="note" style="position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;background:#b42318;color:#fff;font:600 12px/1.3 system-ui,sans-serif;padding:6px 12px;border-radius:999px;box-shadow:0 2px 8px rgb(0 0 0 / 35%);max-width:calc(100% - 120px);text-align:center">RASCUNHO · prévia da instância ${esc(inst.nome)}, sem base de dados</div>`);
+  // A abertura ocupa #app até a primeira renderização. O aviso precisa continuar fora dele.
+  if (rascunho) h = h.replace('<div id="app">', () => `<div id="instancia-rascunho" role="note" style="position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;background:#b42318;color:#fff;font:600 12px/1.3 system-ui,sans-serif;padding:6px 12px;border-radius:999px;box-shadow:0 2px 8px rgb(0 0 0 / 35%);max-width:calc(100% - 120px);text-align:center">RASCUNHO · prévia da instância ${esc(inst.nome)}, sem base de dados</div><div id="app">`);
   return h;
 }
 

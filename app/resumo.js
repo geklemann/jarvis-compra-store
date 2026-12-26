@@ -286,10 +286,10 @@ const par=(a,b)=>a&&b?`<div class="rzgrid g11">${a}${b}</div>`:a||b||'';
 // outros dividem a linha. Embaixo, caixa e mapa lado a lado e a vitrine na largura toda, com as fotos mais baixas.
 const trio=(...l)=>{const b=l.filter(Boolean);return b.length?`<div class="rzgrid rz3 n${b.length}">${b.join('')}</div>`:''};
 function viewJ2(){const P=painel(),d=P.d,t=texto(d),ve=veredito(P),v=pct(d.v1,d.v0),mg=d.mg?.venda?d.mg.lucro/d.mg.venda:null,mgAnt=P.margemSem.at(-2),hojeV=P.deHoje.reduce((s,o)=>s+o.gross,0);
- const acoes=acoesKit(P),vistas=agoraTodas?acoes:acoes.slice(0,8),mais=acoes.length-vistas.length,emJogo=P.acoes.reduce((s,a)=>s+a.v,0),nUrg=P.acoes.filter(a=>a.tom==='bad').length;
+ const acoes=acoesKit(P),vistas=agoraTodas?acoes:acoes.filter((a,i)=>i<4||a.nivel==='erro'),mais=acoes.length-vistas.length,emJogo=P.acoes.reduce((s,a)=>s+a.v,0),nUrg=P.acoes.filter(a=>a.tom==='bad').length;
  const urg=acoes.filter(a=>a.tom!=='info').slice(0,3).map(a=>K.pilula(a.titulo,{cor:a.tom==='bad'?'verm':'ouro',href:`#agora:${a.id}`,icone:'alerta'})).join('');
  const barra=`<div class="rz2-barra"><p class="rz2-ola">${esc(saudacao())} · ${esc(window.Marca?.nome?.()||'')} · semana de ${dBR(d.w.ini)} a ${dBR(d.w.fim)}</p><div class="rzacoes"><button class="primary small" data-rs="copiar">${icon('doc2')} Copiar resumo</button><a class="btnlink small" data-rs-link="wa" href="#" target="_blank" rel="noopener">Enviar no WhatsApp</a><a class="btnlink small" data-rs-link="mail" href="#">Enviar por e-mail</a><button class="small" data-rs="imagem">${icon('imagem')} Imagem do resumo</button><button class="small" data-rs="tv">${icon('tv')} Modo TV</button></div></div>`;
- const heroi=K.htmlHeroi({titulo:K.htmlFrase(ve.txt),sub:'Busque um pedido, um SKU, um cliente, uma nota ou uma tela: o Jarvis acha enquanto você digita.',
+ const heroi=K.htmlHeroi({titulo:K.htmlFrase(ve.txt),sub:'Encontre pedidos, produtos, clientes, notas e telas.',
   busca:{rotulo:'Buscar no Jarvis',placeholder:'Ex.: número do pedido, SKU, cliente, NF…',exemplos:['pedidos sem nota','ruptura','contas vencidas','caixa'],acao:{texto:`Hoje: ${money(hojeV)} · ${P.deHoje.length} pedido(s)`,href:'#nav:dashboard',icone:'raio'}},pilulas:urg});
  const pp=mg!=null&&mgAnt!=null?`${(mg-mgAnt>=0?'+':'')+((mg-mgAnt)*100).toFixed(1).replace('.',',')} p.p.`:'';
  const cartoes=K.htmlCartoes([

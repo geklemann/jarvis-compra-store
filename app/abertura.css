@@ -1,0 +1,51 @@
+/* © 2026 GK Soluções Empresariais LTDA (CNPJ 60.180.675/0001-91) · Todos os direitos reservados. Veja LICENSE e AUTORIA.md. */
+/* A mesma abertura em cada entrada do Jarvis. Só o anel se move. O aplicativo substitui o conteúdo de #app. */
+:root { --ja-cor:#06b6d4; --ja-luz:color-mix(in srgb,var(--ja-cor),white 32%) }
+html[data-app="erp"]:not(.ed-core) { --ja-cor:#34d3c0 }
+html.ed-core { --ja-cor:#3b8eff }
+html[data-app="escritorio"] { --ja-cor:#7c9cff }
+html[data-app="reforma"] { --ja-cor:#ff7f66 }
+html[data-app="normas"] { --ja-cor:#4cc3ff }
+html[data-app="economia"] { --ja-cor:#3d7bff }
+html[data-app="pessoas"] { --ja-cor:#22c55e }
+html[data-app="seguranca"] { --ja-cor:#ffd23f }
+html[data-app="mei"] { --ja-cor:#ef3b4a }
+#app>.ja-abrindo {
+  position:relative; isolation:isolate; display:grid; justify-items:center; align-content:center;
+  min-height:100vh; min-height:100svh; padding:24px; gap:10px; overflow:hidden; text-align:center;
+  visibility:visible; background:radial-gradient(ellipse at 50% 41%,#153967,transparent 52%),
+    radial-gradient(ellipse at 100% 70%,color-mix(in srgb,var(--ja-cor) 14%,transparent),transparent 53%),#08162e;
+  color:#f7fbff; font:500 15px/1.4 system-ui,sans-serif;
+}
+.ja-abrindo::before,.ja-abrindo::after {
+  content:""; position:absolute; z-index:-1; inset:0; pointer-events:none;
+  background:radial-gradient(#b5eeff52 .8px, transparent 1px) center/23px 23px;
+  mask-image:radial-gradient(ellipse,transparent 8%,#0008 52%,transparent 85%);
+}
+.ja-abrindo::after {
+  inset:16% -18%; transform:rotate(-9deg);
+  background:repeating-radial-gradient(ellipse 61% 80% at 24% 145%,transparent 0 7px,var(--ja-luz) 8px,transparent 9px 13px);
+  mask-image:linear-gradient(92deg,transparent,#0004 20%,transparent 55%,#0005 89%,transparent);
+}
+.ja-nucleo {
+  position:relative; display:grid; place-items:center; width:104px; aspect-ratio:1; margin-bottom:18px;
+  border-radius:50%; border:1px solid #aedcff40; box-shadow:0 0 0 13px #97d7fe07,0 0 0 14px #97d7fe0a,0 0 65px #3cc5ff26;
+}
+.ja-nucleo svg { width:66px; height:66px; padding:4px; border-radius:20px; background:linear-gradient(152deg,#26384e,#07111e); border:1px solid #dcf9ff38 }
+.ja-nucleo::after,.cs-carregando::before { content:""; border-radius:50%; border:2px solid transparent; border-top-color:var(--ja-luz) }
+.ja-nucleo::after { position:absolute; inset:-1px; border-right-color:var(--ja-cor) }
+.ja-abrindo b { font:650 clamp(24px,2.35vw,34px)/1.2 system-ui,sans-serif; letter-spacing:-.04em; color:inherit }
+.ja-abrindo .ja-legenda { color:#c4d6ed; font-size:14px }
+html[data-app] .cs-conteudo .cs-carregando:not([hidden]) {
+  display:flex; gap:12px; align-items:center; justify-content:center; padding:32px 14px;
+  min-height:148px; color:var(--texto2); font:500 14px/1.5 var(--fonte);
+}
+.cs-carregando::before { width:22px; height:22px; flex:none; border-color:var(--borda); border-top-color:var(--azul) }
+html[data-app] .cs-conteudo .cs-esqueleto.cs-carregando>* { display:none; animation:none }
+.cs-esqueleto.cs-carregando::after { content:attr(aria-label) }
+@keyframes ja-giro { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion:no-preference) {
+  .ja-nucleo::after,.cs-carregando::before { animation:ja-giro 1.35s linear infinite }
+}
+@media (forced-colors:active) { .ja-nucleo::after,.cs-carregando::before { border-top-color:CanvasText } }
+@media print { #app>.ja-abrindo,.cs-conteudo .cs-carregando { display:none!important } }

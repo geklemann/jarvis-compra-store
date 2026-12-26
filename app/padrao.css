@@ -335,3 +335,49 @@ body.padrao .erp.topo .j2-comp,body.fiori.padrao .erp.topo .searchbox,body.fiori
 @media (min-width:1280px) and (max-width:1365px){body.padrao .j2-comp button{display:none}body.padrao .j2-comp{padding:0 8px}}
 /* O botão do Jarvis (assistente) fica acima da linha de estado. */
 body.padrao.j2-topo .fab{bottom:40px}
+
+/* E-Commerce: correspondência com os painéis do kit, sem carregar os módulos dos demais produtos. */
+body.fiori.padrao .erp .side { background:linear-gradient(165deg,color-mix(in srgb,var(--ja-cor) 6%,var(--panel)),var(--panel) 42%); border-color:var(--line) }
+body.fiori.padrao .erp .side :is(.side-busca,.menu button) { border-radius:10px }
+body.fiori.padrao .erp .side .menu button.active { background:color-mix(in srgb,var(--ja-cor) 13%,var(--panel)); color:var(--text) }
+body.fiori.padrao .erp .content :is(.card,.metric,.tablebox) { border-color:var(--line); box-shadow:0 8px 18px -16px #162c4966; border-radius:15px }
+body.fiori.padrao .erp .content .pagehead h1 { letter-spacing:-.035em }
+body.fiori.padrao .erp .content table { font-variant-numeric:tabular-nums }
+body.fiori.padrao .erp .content .tablebox tbody tr:hover td { background:color-mix(in srgb,var(--ja-cor) 6%,var(--panel)) }
+body.fiori.padrao .erp .content .tablebox thead th { text-transform:none; letter-spacing:0; font-size:12px }
+body.fiori.padrao .rz2 .jv-ini-heroi { margin-top:12px }
+/* No Resumo, o conteúdo entra assim que o módulo chega. */
+body.padrao .rz2.pd-esq { display:grid; justify-items:center; gap:14px; padding:36px 12px }
+body.padrao .rz2.pd-esq :is(.pd-esq-kpis,.pd-esq-l) { display:none }
+body.padrao .rz2.pd-esq::before { content:""; width:28px; height:28px; border:3px solid var(--line,#94a3b84d); border-top-color:var(--ja-cor); border-radius:50% }
+body.padrao .rz2.pd-esq::after { content:"Carregando o resumo…"; font-size:14px }
+@media (prefers-reduced-motion:no-preference) { body.padrao .rz2.pd-esq::before { animation:ja-giro 1.35s linear infinite } }
+
+/* Atalho do modo de exibição. As opções de cor continuam no perfil. */
+body.padrao .erp .hdrright .j2-tema{flex:none;display:inline-flex;justify-content:center;align-items:center;width:36px;height:36px;padding:0}
+body.padrao .erp .j2-tema>span{display:grid;place-items:center;color:#ffcc68}
+body.padrao .erp .j2-tema .j2-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body.padrao .erp .j2-tema .para-escuro,body.padrao.light .erp .j2-tema .para-claro{display:none}
+body.padrao.light .erp .j2-tema .para-escuro{display:grid;color:#3459ab}
+body.padrao .erp .j2-tema:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+ body.padrao .erp .j2-tema>span{animation:j2-tema-entrada .18s ease-out}
+ @keyframes j2-tema-entrada{from{transform:rotate(-30deg) scale(.78);opacity:.55}}
+}
+@media(max-width:360px){
+  body.fiori.padrao .erp header .hdrright{gap:3px}
+  body.fiori.padrao .erp header .userbtn>.icon:last-child{display:none}
+}
+
+/* Ajuda contextual no menu da conta e no F1 */
+body.padrao .pd-guia{line-height:1.55;overflow-wrap:anywhere;min-width:0}
+body.padrao .pd-guia input{box-sizing:border-box;display:block;width:100%;margin:0 0 18px;min-height:44px;border-radius:12px}
+body.padrao .pd-guia small:first-child{color:var(--pd-azul);font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+body.padrao .pd-guia h3{font-size:1.35rem;margin:2px 0 16px}
+body.padrao .pd-guia p{margin:2px 0 15px}
+body.padrao .pd-guia details{border-top:1px solid var(--line);padding:3px 0}
+body.padrao .pd-guia summary{cursor:pointer;padding:12px 0;font-weight:650}
+body.padrao .pd-guia details[open]>summary{color:var(--pd-azul)}
+body.padrao .pd-guia details button{margin-bottom:12px}
+body.padrao .pd-guia [hidden]{display:none}
+body.padrao #erpdrop .dropmenu{overflow-y:auto;max-height:calc(100dvh - var(--drop-top,70px) - 12px)}
