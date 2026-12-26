@@ -6,7 +6,7 @@
    escuro demais para o destaque (o MEI). */
 
 .jv-ini{display:flex;flex-direction:column;gap:16px;position:relative}
-.jv-ini::before{content:"";position:absolute;inset:-24px -24px auto -24px;height:520px;pointer-events:none;z-index:0;
+.jv-ini::before{content:"";position:absolute;inset:-24px 0 auto;height:520px;pointer-events:none;z-index:0;
   background:radial-gradient(860px 380px at 18% -12%,color-mix(in srgb,var(--jv-cor) 14%,transparent),transparent 70%),radial-gradient(760px 360px at 86% -4%,color-mix(in srgb,var(--jv-cor) 9%,transparent),transparent 70%)}
 .jv-ini>*{position:relative;z-index:1}
 
@@ -182,3 +182,85 @@ a.jv-g-br:hover .jv-g-r{color:var(--jv-a)}
 .jv-ini-lista>li>.jv-ini-tx b a{color:inherit;text-decoration:none}.jv-ini-lista>li>.jv-ini-tx b a:hover{color:var(--jv-a)}
 @media (prefers-reduced-motion:reduce){.jv-ini-fita .jv-ini-ft{animation:none}.jv-ini-fita .jv-ini-fg[aria-hidden]{display:none}}
 .jv-ini-kg button.jv-ini-abrir{background:none;border:0;border-top:1px solid var(--borda);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:9px 0 0;width:100%;text-align:left;color:var(--k)}
+
+/* Superfícies de trabalho dos painéis. As cores de alerta continuam vindo dos módulos. */
+#app .jv-ini-heroi[data-ini-heroi] {
+  --painel-luz:color-mix(in srgb,var(--ja-cor,#38d8d2) 65%,white);
+  --painel-fim:color-mix(in srgb,var(--ja-cor,#38d8d2) 25%,#082542);
+  position:relative; isolation:isolate; padding:clamp(23px,2.45vw,39px); text-align:left;
+  background:radial-gradient(ellipse at 92% 116%,var(--painel-fim),transparent 56%),
+             linear-gradient(115deg,#0a1a34,#102f54 65%,var(--painel-fim));
+  color:#fff; border:1px solid #90cfff29; border-radius:20px; box-shadow:0 14px 32px -24px #0f285e96;
+}
+#app .jv-ini-heroi[data-ini-heroi]::before {
+  content:""; position:absolute; inset:0; border-radius:inherit; z-index:-1; pointer-events:none;
+  background:radial-gradient(#d9fbff55 .85px,transparent 1px) center/19px 19px,
+    repeating-radial-gradient(ellipse 55% 145% at 115% 137%,transparent 0 10px,var(--painel-luz) 11px,transparent 12px 18px);
+  mask-image:linear-gradient(95deg,transparent 45%,#0001 67%,#0007); opacity:.77;
+}
+#app .jv-ini-heroi[data-ini-heroi] h1 {
+  color:#fff; font-size:clamp(26px,2.45vw,39px); line-height:1.16; letter-spacing:-.043em;
+  max-width:1000px; margin:0; text-wrap:balance; overflow-wrap:anywhere;
+}
+#app .jv-ini-heroi[data-ini-heroi] h1 .jv-ini-dest { color:var(--painel-luz); background:none; -webkit-text-fill-color:currentColor }
+#app .jv-ini-heroi[data-ini-heroi] :is(.jv-ini-sub,.jv-ini-resto) {
+  margin:10px 0 0; max-width:790px; font-size:14px; line-height:1.55; color:#d7e6fa;
+}
+#app .jv-ini-heroi .jv-ini-busca { margin:20px 0 0; max-width:970px }
+#app .jv-ini-heroi .jv-ini-campo {
+  height:58px; padding:5px 6px 5px 16px; border:2px solid transparent; border-radius:14px; background:var(--painel);
+  box-shadow:0 10px 23px -10px #00132f66;
+}
+#app .jv-ini-heroi .jv-ini-campo:focus-within { border-color:var(--painel-luz); box-shadow:0 0 0 3px #a2f5ff33 }
+#app .jv-ini-heroi .jv-ini-campo input { color:var(--texto); font-size:16px }
+#app .jv-ini-heroi .jv-ini-ir {
+  border-radius:9px; height:42px; color:#071d34; background:var(--painel-luz); box-shadow:none;
+}
+#app .jv-ini-heroi .jv-ini-ex,#app .jv-ini-heroi .jv-ini-l2 { justify-content:flex-start; align-items:center; margin:13px 0 0; gap:8px; color:#c5d9f0 }
+#app .jv-ini-heroi :is(.jv-ini-ex,.jv-ini-l2):empty { display:none }
+#app .jv-ini-heroi .jv-ini-ex button,#app .jv-ini-heroi .jv-ini-l2 .jv-ini-pl,.jv-ini-ex details summary {
+  border-radius:9px; color:#eaf4ff; background:#112d4bbb; border:1px solid #a4ccef4a;
+  box-shadow:none; padding:7px 12px; font-size:13px; font-weight:550; cursor:pointer;
+}
+#app .jv-ini-heroi .jv-ini-l2 span.jv-ini-pl { cursor:default }
+#app .jv-ini-heroi .jv-ini-acao { border-radius:9px; background:var(--painel-luz); color:#062138; box-shadow:none; padding:8px 13px }
+#app .jv-ini-heroi .jv-ini-pl.jv-c-verm { color:#ffb7b7; border-color:#f99d9d66 }
+#app .jv-ini-heroi .jv-ini-pl.jv-c-ouro { color:#ffda8f; border-color:#ffda8f66 }
+#app .jv-ini-heroi .jv-ini-pl.jv-c-verde { color:#9ef3ce }
+#app .jv-ini-heroi :is(.jv-ini-ex button,.jv-ini-l2 a,summary):hover { background:#1c4167 }
+#app .jv-ini-heroi .jv-ini-ir:hover,#app .jv-ini-heroi .jv-ini-acao:hover { filter:brightness(1.1) }
+.jv-ini-ex details[open] { flex-basis:100% }
+.jv-ini-ex details summary { width:fit-content }
+.jv-ini-ex details[open] summary { margin-bottom:7px }
+.jv-ini-ex details button { margin:0 5px 5px 0 }
+#app :is(.jv-ini-kg,.jv-ini-bloco) {
+  border:1px solid var(--borda); border-radius:16px; background:var(--painel); backdrop-filter:none;
+  box-shadow:0 2px 4px #122f5305,0 12px 24px -20px #112e5c45;
+}
+#app .jv-ini-kg { padding:clamp(14px,1.3vw,21px); gap:12px; font-variant-numeric:tabular-nums }
+#app .jv-ini-kg::before { display:none }
+#app .jv-ini-kg .jv-ini-k .ic { width:31px; height:31px; padding:6px; border-radius:10px; background:color-mix(in srgb,var(--k) 10%,var(--painel)) }
+#app .jv-ini-kg .jv-ini-k>span:not(.jv-ini-selo) { white-space:normal; line-height:1.35 }
+#app .jv-ini-kg .jv-ini-n { letter-spacing:-.04em }
+#app .jv-ini-kg .jv-ini-abrir { font-size:13px }
+#app .jv-ini-sec h2 { font-size:20px; letter-spacing:-.025em }
+#app .jv-ini-lista li { padding-block:12px }
+#app .jv-ini-kg:has(a:is(:hover,:focus-visible)) { border-color:color-mix(in srgb,var(--k) 52%,var(--borda)) }
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  #app .jv-ini-kg { transition:transform .17s ease,border-color .17s }
+  #app .jv-ini-kg:has(a:hover) { transform:translateY(-2px) }
+}
+@media(max-width:680px) {
+  #app .jv-ini-heroi[data-ini-heroi] { padding:20px 15px; border-radius:16px }
+  #app .jv-ini-heroi[data-ini-heroi] h1 { font-size:24px }
+  #app .jv-ini-heroi .jv-ini-campo { height:53px; gap:6px; padding-left:8px }
+  #app .jv-ini-heroi .jv-ini-campo kbd,#app .jv-ini-heroi .jv-ini-ir svg { display:none }
+  #app .jv-ini-heroi .jv-ini-ir { padding-inline:12px }
+  #app .jv-ini-heroi :is(.jv-ini-ex button,.jv-ini-l2 a,.jv-ini-acao,summary) { min-height:42px; padding:10px; font-size:13px; white-space:normal }
+  #app .jv-ini-heroi .jv-ini-ex { gap:7px }
+}
+@media print {
+  #app .jv-ini-heroi[data-ini-heroi] { background:white; box-shadow:none; padding:0 }
+  #app .jv-ini-heroi[data-ini-heroi] :is(h1,h1 .jv-ini-dest,.jv-ini-resto,.jv-ini-sub) { color:black }
+  #app .jv-ini-heroi::before { display:none }
+}

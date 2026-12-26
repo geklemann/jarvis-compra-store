@@ -61,7 +61,7 @@ export function htmlHeroi({ titulo = '', sub = '', busca = null, extra = '', pil
   const acao = busca?.acao ? `<a class="jv-ini-acao" data-ini-acao href="${esc(busca.acao.href || '#/')}">${ic(busca.acao.icone || 'raio')} ${esc(busca.acao.texto)}</a>` : '';
   const caixa = busca ? `<div class="jv-ini-busca" data-ini-busca>
       <div class="jv-ini-campo">${ic('busca')}<input type="search" data-ini-q autocomplete="off" spellcheck="false" aria-label="${esc(busca.rotulo || 'Buscar')}" placeholder="${esc(busca.placeholder || 'Buscar…')}"><kbd title="Aperte / para buscar">/</kbd><button type="button" class="jv-ini-ir" data-ini-buscar>${ic('busca')} Buscar</button></div>
-      ${acao || (busca.exemplos || []).length ? `<div class="jv-ini-ex">${acao}${(busca.exemplos || []).length ? `<span>Experimente:</span>${busca.exemplos.map((x) => `<button type="button" data-ini-exemplo="${esc(x)}">${esc(x)}</button>`).join('')}` : ''}</div>` : ''}
+      ${acao || (busca.exemplos || []).length ? `<div class="jv-ini-ex">${acao}${(busca.exemplos || []).length ? `<details><summary>Exemplos de busca</summary>${busca.exemplos.map((x) => `<button type="button" data-ini-exemplo="${esc(x)}">${esc(x)}</button>`).join('')}</details>` : ''}</div>` : ''}
     </div>` : '';
   const miolo = `<h1 data-ini-titulo>${titulo}</h1>${sub ? `<p class="jv-ini-sub">${sub}</p>` : ''}${extra}${caixa}`;
   if (escuro) return `<section class="jv-ini-heroi jv-ini-escuro" data-ini-heroi>${lado ? `<div class="jv-ini-lado">${lado}</div>` : ''}<div class="jv-ini-miolo">${miolo}</div></section>${pilulas ? `<div class="jv-ini-l2 jv-ini-l2-esq" data-ini-pilulas>${pilulas}</div>` : ''}`;
